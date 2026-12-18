@@ -1,0 +1,563 @@
+import fs from "node:fs";
+import path from "node:path";
+import { runAgent } from "@future-agi/omega-sdk";
+import type { DeadHourConfig } from "../config.ts";
+import {
+  applyAndCommitFixInWorktree,
+  cleanupIsolatedWorktree,
+  createIsolatedWorktree,
+  makeUniqueFixBranchName,
+  type IsolatedWorktreeContext,
+} from "../git-helper.ts";
+import type { JsonlLogger } from "../logger.ts";
+import { runSinglePytest } from "../pytest-runner.ts";
+import type {
+  CheckpointState,
+  CheckpointStore,
+  FixerTestResult,
+  FlakyTestSummary,
+  VerificationStatus,
+} from "../state/checkpoint.ts";
+import { getFlakyTestsFromCheckpoint } from "./scoutAgent.ts";
+
+export interface FixProposal {
+  rootCause: string;
+  updatedContent: string;
+  summary: string;
+  notes?: string;
+}
+
+export interface FixProposalRequest {
+  testFile: string;
+  fileContent: string;
+  flakyTests: FlakyTestSummary[];
+  config: DeadHourConfig;
+}
+
+export type FixProposalFn = (request: FixProposalRequest) => Promise<FixProposal>;
+
+export interface FixerAgentOptions {
+  config: DeadHourConfig;
+  logger: JsonlLogger;
+  checkpointStore: CheckpointStore;
+  state: CheckpointState;
+  rootDir?: string;
+  timeoutMs?: number;
+  proposeFix?: FixProposalFn;
+}
+
+const FIXER_SYSTEM_INSTRUCTIONS = [
+  "You are DeadHour's Fixer Agent, an expert Python/pytest engineer specializing in eliminating flaky tests.",
+  "Analyze the flaky test file and the captured failure logs carefully.",
+  "Propose the smallest safe change to remove non-determinism (timing races, unseeded randomness, shared mutable state, clock dependence, ordering assumptions, or missing isolation/fixtures) while preserving the test's real assertions.",
+  "Do not delete tests, weaken assertions to trivial truths, or add blind retries.",
+  "Respond with ONLY a single valid JSON object (no extra prose) matching this exact shape:",
+  '{ "rootCause": string, "updatedContent": string, "summary": string, "notes": string }',
+  "- rootCause: concise explanation of why the test(s) are flaky.",
+  "- updatedContent: the COMPLETE updated content of the Python test file.",
+  "- summary: short one-line fix summary suitable for a git commit message.",
+  "- notes: brief caveats or follow-up advice for human reviewers.",
+].join("\n");
+
+function extractJsonObject(raw: string): string {
+  const trimmed = raw.trim();
+  const fencedMatch = /```(?:json)?\s*([\s\S]*?)```/i.exec(trimmed);
+  if (fencedMatch?.[1]) {
+    return fencedMatch[1].trim();
+  }
+  const firstBrace = trimmed.indexOf("{");
+  const lastBrace = trimmed.lastIndexOf("}");
+  if (firstBrace >= 0 && lastBrace > firstBrace) {
+    return trimmed.slice(firstBrace, lastBrace + 1);
+  }
+  return trimmed;
+}
+
+export function parseFixProposal(raw: string): FixProposal {
+  const jsonText = extractJsonObject(raw);
+  const parsed: unknown = JSON.parse(jsonText);
+
+  if (typeof parsed !== "object" || parsed === null) {
+    throw new Error("Gemini fix proposal must be a JSON object");
+  }
+
+  const record = parsed as Record<string, unknown>;
+  if (typeof record.rootCause !== "string" || !record.rootCause.trim()) {
+    throw new Error("Gemini fix proposal is missing a non-empty 'rootCause' string");
+  }
+  if (typeof record.updatedContent !== "string" || !record.updatedContent.trim()) {
+    throw new Error("Gemini fix proposal is missing a non-empty 'updatedContent' string");
+  }
+
+  const summary =
+    typeof record.summary === "string" && record.summary.trim()
+      ? record.summary.trim()
+      : "stabilize flaky pytest test";
+  const notes =
+    typeof record.notes === "string" && record.notes.trim()
+      ? record.notes.trim()
+      : undefined;
+
+  return {
+    rootCause: record.rootCause.trim(),
+    updatedContent: record.updatedContent,
+    summary,
+    ...(notes === undefined ? {} : { notes }),
+  };
+}
+
+function buildFixPrompt(request: FixProposalRequest): string {
+  const sections: string[] = [
+    `Target test file: ${request.testFile}`,
+    "",
+    "Flaky test summaries and failure logs:",
+  ];
+
+  for (const test of request.flakyTests) {
+    sections.push(
+      `### ${test.testId}`,
+      `- Pass/Fail/Total: ${test.passCount}/${test.failCount}/${test.totalRuns}`,
+      `- Flakiness Score: ${test.flakinessScore}`
+    );
+
+    const failures = test.runs.filter((run) => run.outcome !== "PASS" && run.stackTrace);
+    if (failures.length === 0) {
+      sections.push("- Captured stack traces: (none)");
+    } else {
+      for (const failure of failures.slice(0, 3)) {
+        sections.push(
+          `- Run #${failure.runIndex} (${failure.outcome}, ${failure.durationMs}ms):`,
+          "```text",
+          failure.stackTrace ?? "",
+          "```"
+        );
+      }
+    }
+    sections.push("");
+  }
+
+  sections.push(
+    "Current file contents:",
+    "```python",
+    request.fileContent,
+    "```",
+    "",
+    "Return ONLY the JSON object with rootCause, updatedContent, summary, and notes."
+  );
+
+  return sections.join("\n");
+}
+
+function ensureGeminiApiKeyEnv(config: DeadHourConfig): boolean {
+  const key =
+    config.geminiApiKey ?? process.env.GEMINI_API_KEY ?? process.env.GOOGLE_API_KEY;
+  if (!key) {
+    return false;
+  }
+  if (!process.env.GEMINI_API_KEY) {
+    process.env.GEMINI_API_KEY = key;
+  }
+  return true;
+}
+
+export async function requestFixProposalFromGemini(
+  request: FixProposalRequest
+): Promise<FixProposal> {
+  if (!ensureGeminiApiKeyEnv(request.config)) {
+    throw new Error(
+      "Missing Gemini API key. Set GEMINI_API_KEY or GOOGLE_API_KEY in the environment or config."
+    );
+  }
+
+  const output = await runAgent(
+    {
+      id: "deadhour-fixer",
+      name: "DeadHour Fixer Agent",
+      instructions: FIXER_SYSTEM_INSTRUCTIONS,
+      model: request.config.geminiModel,
+    },
+    buildFixPrompt(request)
+  );
+
+  const contentText = typeof output.content === "string"
+    ? output.content
+    : output.content.map((part) => ("text" in part ? String(part.text ?? "") : "")).join("");
+
+  return parseFixProposal(contentText);
+}
+
+function groupFlakyTestsByFile(
+  flakyTests: FlakyTestSummary[]
+): Map<string, FlakyTestSummary[]> {
+  const grouped = new Map<string, FlakyTestSummary[]>();
+  for (const test of flakyTests) {
+    const existing = grouped.get(test.testFile);
+    if (existing) {
+      existing.push(test);
+    } else {
+      grouped.set(test.testFile, [test]);
+    }
+  }
+  return grouped;
+}
+
+function makeBatchFixerResults(
+  flakyTests: FlakyTestSummary[],
+  fields: {
+    branchName: string;
+    rootCause: string;
+    diff: string;
+    status: VerificationStatus;
+    verificationRuns: number;
+    verificationPasses: number;
+    notes?: string;
+  }
+): Record<string, FixerTestResult> {
+  const completedAt = new Date().toISOString();
+  const entries: Record<string, FixerTestResult> = {};
+  for (const test of flakyTests) {
+    entries[test.testId] = {
+      testId: test.testId,
+      testFile: test.testFile,
+      branchName: fields.branchName,
+      rootCause: fields.rootCause,
+      diff: fields.diff,
+      status: fields.status,
+      verificationRuns: fields.verificationRuns,
+      verificationPasses: fields.verificationPasses,
+      ...(fields.notes === undefined ? {} : { notes: fields.notes }),
+      completedAt,
+    };
+  }
+  return entries;
+}
+
+/**
+ * Analyzes flaky test logs with Gemini, creates an isolated git branch/worktree
+ * per affected file, applies the proposed fix, re-runs each flaky test to mark
+ * it Verified or Needs Review, and checkpoints after each file.
+ */
+export async function runFixerAgent(
+  options: FixerAgentOptions
+): Promise<CheckpointState> {
+  const { config, logger, checkpointStore } = options;
+  const rootDir = options.rootDir ?? process.cwd();
+  const proposeFix = options.proposeFix ?? requestFixProposalFromGemini;
+
+  let state: CheckpointState = {
+    ...options.state,
+    stage: "fixer",
+  };
+
+  const flakyTests = getFlakyTestsFromCheckpoint(state);
+  const groupedByFile = groupFlakyTestsByFile(flakyTests);
+  const completedSet = new Set(state.completedFixerFiles);
+
+  logger.info(
+    "fixer",
+    "start",
+    `Fixer started for ${flakyTests.length} flaky test(s) across ${groupedByFile.size} file(s)`,
+    {
+      flakyCount: flakyTests.length,
+      fileCount: groupedByFile.size,
+      dryRun: config.dryRun,
+      model: config.geminiModel,
+    }
+  );
+
+  for (const [testFile, fileFlakyTests] of groupedByFile.entries()) {
+    if (completedSet.has(testFile)) {
+      logger.debug("fixer", "skip_file", `Skipping already processed file ${testFile}`, {
+        testFile,
+      });
+      continue;
+    }
+
+    const sourcePath = path.resolve(rootDir, testFile);
+    if (!fs.existsSync(sourcePath)) {
+      const notes = `Source test file not found at ${sourcePath}`;
+      logger.error("fixer", "missing_file", notes, { testFile, sourcePath });
+
+      completedSet.add(testFile);
+      state = {
+        ...state,
+        completedFixerFiles: [...completedSet],
+        fixerResults: {
+          ...state.fixerResults,
+          ...makeBatchFixerResults(fileFlakyTests, {
+            branchName: "",
+            rootCause: "Unable to read flaky test file.",
+            diff: "",
+            status: "Needs Review",
+            verificationRuns: 0,
+            verificationPasses: 0,
+            notes,
+          }),
+        },
+      };
+      state = checkpointStore.save(state);
+      continue;
+    }
+
+    if (config.dryRun) {
+      let rootCause = "Dry run enabled; Gemini analysis skipped (no API key configured).";
+      let notes = "Dry run enabled; no git branch created and no fix applied.";
+
+      if (options.proposeFix || ensureGeminiApiKeyEnv(config)) {
+        try {
+          const fileContent = fs.readFileSync(sourcePath, "utf8");
+          const proposal = await proposeFix({
+            testFile,
+            fileContent,
+            flakyTests: fileFlakyTests,
+            config,
+          });
+          rootCause = proposal.rootCause;
+          notes = proposal.notes
+            ? `${notes} Proposed summary: ${proposal.summary}. ${proposal.notes}`
+            : `${notes} Proposed summary: ${proposal.summary}.`;
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          notes = `Dry run analysis failed: ${message}`;
+          logger.warn("fixer", "dry_run_analysis_failed", notes, { testFile, error: message });
+        }
+      }
+
+      completedSet.add(testFile);
+      state = {
+        ...state,
+        completedFixerFiles: [...completedSet],
+        fixerResults: {
+          ...state.fixerResults,
+          ...makeBatchFixerResults(fileFlakyTests, {
+            branchName: "dry-run",
+            rootCause,
+            diff: "",
+            status: "Skipped",
+            verificationRuns: 0,
+            verificationPasses: 0,
+            notes,
+          }),
+        },
+      };
+      state = checkpointStore.save(state);
+      logger.info("fixer", "file_skipped_dry_run", `Dry-run skipped branch/fix for ${testFile}`, {
+        testFile,
+        testIds: fileFlakyTests.map((t) => t.testId),
+      });
+      continue;
+    }
+
+    const fileContent = fs.readFileSync(sourcePath, "utf8");
+
+    let proposal: FixProposal;
+    try {
+      logger.info("fixer", "analyze", `Analyzing ${testFile} with ${config.geminiModel}`, {
+        testFile,
+        testIds: fileFlakyTests.map((t) => t.testId),
+      });
+      proposal = await proposeFix({
+        testFile,
+        fileContent,
+        flakyTests: fileFlakyTests,
+        config,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      logger.error("fixer", "analyze_failed", `Fix proposal failed for ${testFile}: ${message}`, {
+        testFile,
+        error: message,
+      });
+
+      completedSet.add(testFile);
+      state = {
+        ...state,
+        completedFixerFiles: [...completedSet],
+        fixerResults: {
+          ...state.fixerResults,
+          ...makeBatchFixerResults(fileFlakyTests, {
+            branchName: "",
+            rootCause: `Analysis failed: ${message}`,
+            diff: "",
+            status: "Needs Review",
+            verificationRuns: 0,
+            verificationPasses: 0,
+            notes: "Gemini analysis did not produce a valid fix proposal.",
+          }),
+        },
+      };
+      state = checkpointStore.save(state);
+      continue;
+    }
+
+    let worktree: IsolatedWorktreeContext | undefined;
+    const branchName = makeUniqueFixBranchName(testFile, state.runId, rootDir);
+    const fileResults: Record<string, FixerTestResult> = {};
+
+    try {
+      worktree = createIsolatedWorktree({
+        cwd: rootDir,
+        branchName,
+        baseBranch: config.baseBranch,
+        targetFileRelative: testFile,
+      });
+
+      logger.info("fixer", "branch_created", `Created isolated branch ${branchName} for ${testFile}`, {
+        testFile,
+        branchName,
+        baseBranch: worktree.baseBranch,
+      });
+
+      const commitMessage = `fix(deadhour): ${proposal.summary}`;
+      const diff = applyAndCommitFixInWorktree(
+        worktree,
+        proposal.updatedContent,
+        commitMessage
+      );
+
+      if (diff.length === 0) {
+        logger.warn("fixer", "empty_diff", `Proposed fix made no changes to ${testFile}`, {
+          testFile,
+          branchName,
+        });
+        Object.assign(
+          fileResults,
+          makeBatchFixerResults(fileFlakyTests, {
+            branchName,
+            rootCause: proposal.rootCause,
+            diff: "",
+            status: "Needs Review",
+            verificationRuns: 0,
+            verificationPasses: 0,
+            notes: proposal.notes
+              ? `No changes produced by proposal. ${proposal.notes}`
+              : "No changes produced by proposal.",
+          })
+        );
+      } else {
+        logger.info("fixer", "fix_committed", `Committed proposed fix on ${branchName}`, {
+          testFile,
+          branchName,
+          diffLength: diff.length,
+        });
+
+        for (const test of fileFlakyTests) {
+          let passes = 0;
+          let firstFailure: string | undefined;
+
+          for (let runIndex = 1; runIndex <= config.verifyRuns; runIndex += 1) {
+            const record = runSinglePytest(test.testId, runIndex, {
+              pythonBin: config.pythonBin,
+              cwd: worktree.worktreePath,
+              ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
+            });
+            if (record.outcome === "PASS") {
+              passes += 1;
+            } else if (!firstFailure && record.stackTrace) {
+              firstFailure = record.stackTrace.split(/\r?\n/)[0];
+            }
+          }
+
+          const status: VerificationStatus =
+            passes === config.verifyRuns ? "Verified" : "Needs Review";
+          const noteParts: string[] = [];
+          if (proposal.notes) {
+            noteParts.push(proposal.notes);
+          }
+          if (status === "Needs Review") {
+            noteParts.push(
+              `Verification passed ${passes}/${config.verifyRuns} run(s).${firstFailure ? ` First failure: ${firstFailure}` : ""}`
+            );
+          }
+          const notes = noteParts.length > 0 ? noteParts.join(" ") : undefined;
+
+          fileResults[test.testId] = {
+            testId: test.testId,
+            testFile,
+            branchName,
+            rootCause: proposal.rootCause,
+            diff,
+            status,
+            verificationRuns: config.verifyRuns,
+            verificationPasses: passes,
+            ...(notes === undefined ? {} : { notes }),
+            completedAt: new Date().toISOString(),
+          };
+
+          logger.info(
+            "fixer",
+            "verified",
+            `${test.testId}: ${status} (${passes}/${config.verifyRuns} passed on ${branchName})`,
+            {
+              testId: test.testId,
+              testFile,
+              branchName,
+              status,
+              verificationRuns: config.verifyRuns,
+              verificationPasses: passes,
+            }
+          );
+        }
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      logger.error("fixer", "apply_or_verify_failed", `Error fixing ${testFile}: ${message}`, {
+        testFile,
+        branchName,
+        error: message,
+      });
+
+      Object.assign(
+        fileResults,
+        makeBatchFixerResults(fileFlakyTests, {
+          branchName,
+          rootCause: proposal.rootCause,
+          diff: "",
+          status: "Needs Review",
+          verificationRuns: 0,
+          verificationPasses: 0,
+          notes: `Failed while applying or verifying fix: ${message}`,
+        })
+      );
+    } finally {
+      if (worktree) {
+        cleanupIsolatedWorktree(worktree, rootDir);
+      }
+    }
+
+    completedSet.add(testFile);
+    state = {
+      ...state,
+      completedFixerFiles: [...completedSet],
+      fixerResults: {
+        ...state.fixerResults,
+        ...fileResults,
+      },
+    };
+    state = checkpointStore.save(state);
+  }
+
+  const allResults = Object.values(state.fixerResults);
+  const verifiedCount = allResults.filter((r) => r.status === "Verified").length;
+  const needsReviewCount = allResults.filter((r) => r.status === "Needs Review").length;
+  const skippedCount = allResults.filter((r) => r.status === "Skipped").length;
+
+  state = {
+    ...state,
+    stage: "reporter",
+  };
+  state = checkpointStore.save(state);
+
+  logger.info(
+    "fixer",
+    "completed",
+    `Fixer completed: ${verifiedCount} Verified, ${needsReviewCount} Needs Review, ${skippedCount} Skipped`,
+    {
+      verifiedCount,
+      needsReviewCount,
+      skippedCount,
+    }
+  );
+
+  return state;
+}
