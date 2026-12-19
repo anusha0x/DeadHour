@@ -51,7 +51,8 @@ export function sanitizeBranchSlug(value: string): string {
   return value
     .toLowerCase()
     .replaceAll(/[^a-z0-9]+/g, "-")
-    .replaceAll(/^-+|-+$/g, "")
+    .replace(/^-+/, "")
+    .replace(/-+$/, "")
     .slice(0, 48);
 }
 

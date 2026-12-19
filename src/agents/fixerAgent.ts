@@ -61,9 +61,17 @@ const FIXER_SYSTEM_INSTRUCTIONS = [
 
 function extractJsonObject(raw: string): string {
   const trimmed = raw.trim();
-  const fencedMatch = /```(?:json)?\s*([\s\S]*?)```/i.exec(trimmed);
-  if (fencedMatch?.[1]) {
-    return fencedMatch[1].trim();
+  const fenceStart = trimmed.indexOf("```");
+  if (fenceStart >= 0) {
+    const afterOpen = fenceStart + 3;
+    const fenceEnd = trimmed.indexOf("```", afterOpen);
+    if (fenceEnd > afterOpen) {
+      const inner = trimmed.slice(afterOpen, fenceEnd).trimStart();
+      const withoutLang = inner.toLowerCase().startsWith("json")
+        ? inner.slice(4)
+        : inner;
+      return withoutLang.trim();
+    }
   }
   const firstBrace = trimmed.indexOf("{");
   const lastBrace = trimmed.lastIndexOf("}");
