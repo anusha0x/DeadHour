@@ -1,0 +1,10 @@
+node_modules
+.git
+.env
+runs
+reports
+state
+.pytest_cache
+.deadhour-worktrees
+**/__pycache__
+*.pyc
