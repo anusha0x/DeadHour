@@ -12,9 +12,9 @@ RUN apt-get update \
 
 WORKDIR /app
 
-# Install pinned Python test runner wheels only (no source setup scripts)
+# Install pinned Python test runner wheels only (hash-locked, no source setup scripts)
 COPY sample-target/requirements.txt ./sample-target/requirements.txt
-RUN pip install --no-cache-dir --only-binary :all: -r sample-target/requirements.txt
+RUN pip install --no-cache-dir --only-binary :all: --require-hashes -r sample-target/requirements.txt
 
 # Install Node.js dependencies without running lifecycle scripts
 COPY package.json package-lock.json ./
