@@ -183,18 +183,20 @@ Once a run reaches `stage: "completed"`, the next invocation automatically start
 
 ---
 
-## 6. Overnight 6-Hour Shift (`scripts/soak-6h.sh`)
+## 6. Overnight 6-Hour Shift (`node src/soak.ts` / `scripts/soak-6h.sh`)
 
-Run a real unattended 6-hour shift (default: `SOAK_DURATION_SECONDS=21600`, `SOAK_INTERVAL_SECONDS=900`, `SOAK_DRY_RUN=false`) from Git Bash, WSL, or Docker:
+Run a real unattended 6-hour shift (default: `SOAK_DURATION_SECONDS=21600`, `SOAK_INTERVAL_SECONDS=900`, `SOAK_DRY_RUN=false`) natively on Windows PowerShell, macOS, Linux, Git Bash, WSL, or Docker:
 
 ```bash
+node src/soak.ts
+# or via shell wrapper (used by Docker):
 bash scripts/soak-6h.sh
 ```
 
 Set `SOAK_DRY_RUN=true` to test the loop safely without creating branches or calling Gemini. Key overnight behaviors:
 
 - **Smart Omega Resume:** Cycles never pass `--fresh`, so if a previous cycle was interrupted mid-job (`stage !== "completed"`), the next cycle automatically resumes from `state/checkpoint.json` via Omega's `runner.resume(...)`.
-- **Interruptible Sleep:** Uses a 1-second wait loop so `Ctrl+C` stops cleanly right away instead of blocking for 15 minutes.
+- **Native Instant `Ctrl+C`:** `src/soak.ts` handles `SIGINT`/`SIGTERM` directly in Node.js (avoiding Git Bash/MSYS `sleep` trap issues), forwards interruption to any running cycle, generates the shift report, and exits cleanly (`130`/`143`).
 - **Consolidated Morning Shift Report:** At shift end (or graceful stop), automatically runs `src/shift-report.ts` to write one unified `reports/shift-morning-report-<shiftId>.md` aggregating all cycle logs, unique flaky tests (first → last seen), fix branches, Omega checkpoints/resumes, and cross-run Omega Memory stats.
 
 Each cycle also appends start/end timestamps, mode (`FRESH` or `RESUME`), exit code, and duration to `runs/soak-6h.log`, alongside its own `runs/run-<id>.jsonl` and `reports/morning-report-<id>.md`.
