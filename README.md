@@ -191,7 +191,13 @@ Run a real unattended 6-hour shift (default: `SOAK_DURATION_SECONDS=21600`, `SOA
 bash scripts/soak-6h.sh
 ```
 
-Set `SOAK_DRY_RUN=true` to test the loop safely without creating branches or calling Gemini. Each cycle logs start/end timestamps, exit code, and duration to `runs/soak-6h.log`, plus its own `runs/run-<id>.jsonl` and `reports/morning-report-<id>.md`.
+Set `SOAK_DRY_RUN=true` to test the loop safely without creating branches or calling Gemini. Key overnight behaviors:
+
+- **Smart Omega Resume:** Cycles never pass `--fresh`, so if a previous cycle was interrupted mid-job (`stage !== "completed"`), the next cycle automatically resumes from `state/checkpoint.json` via Omega's `runner.resume(...)`.
+- **Interruptible Sleep:** Uses a 1-second wait loop so `Ctrl+C` stops cleanly right away instead of blocking for 15 minutes.
+- **Consolidated Morning Shift Report:** At shift end (or graceful stop), automatically runs `src/shift-report.ts` to write one unified `reports/shift-morning-report-<shiftId>.md` aggregating all cycle logs, unique flaky tests (first → last seen), fix branches, Omega checkpoints/resumes, and cross-run Omega Memory stats.
+
+Each cycle also appends start/end timestamps, mode (`FRESH` or `RESUME`), exit code, and duration to `runs/soak-6h.log`, alongside its own `runs/run-<id>.jsonl` and `reports/morning-report-<id>.md`.
 
 ---
 
