@@ -2,8 +2,15 @@
 set -u
 
 DURATION_SECONDS="${SOAK_DURATION_SECONDS:-21600}"
-INTERVAL_SECONDS="${SOAK_INTERVAL_SECONDS:-300}"
+INTERVAL_SECONDS="${SOAK_INTERVAL_SECONDS:-900}"
+SOAK_DRY_RUN="${SOAK_DRY_RUN:-false}"
 LOG_FILE="${SOAK_LOG_FILE:-runs/soak-6h.log}"
+
+if [ "$SOAK_DRY_RUN" = "true" ]; then
+  RUN_ARGS="--fresh --dry-run"
+else
+  RUN_ARGS="--fresh"
+fi
 
 mkdir -p "$(dirname "$LOG_FILE")"
 
@@ -31,7 +38,7 @@ on_stop() {
 trap 'on_stop INT' INT
 trap 'on_stop TERM' TERM
 
-log_line "[$(date -u +"%Y-%m-%dT%H:%M:%SZ")] Starting DeadHour soak test: duration=${DURATION_SECONDS}s interval=${INTERVAL_SECONDS}s log=${LOG_FILE}"
+log_line "[$(date -u +"%Y-%m-%dT%H:%M:%SZ")] Starting DeadHour soak test: duration=${DURATION_SECONDS}s interval=${INTERVAL_SECONDS}s dry_run=${SOAK_DRY_RUN} log=${LOG_FILE}"
 
 while [ "$stop_requested" -eq 0 ]; do
   now_epoch="$(date +%s)"
@@ -43,8 +50,9 @@ while [ "$stop_requested" -eq 0 ]; do
   cycle_start_ts="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
   cycle_start_epoch="$(date +%s)"
 
-  log_line "[${cycle_start_ts}] Cycle ${cycle} START: node src/index.ts --fresh --dry-run"
-  node src/index.ts --fresh --dry-run
+  log_line "[${cycle_start_ts}] Cycle ${cycle} START: node src/index.ts ${RUN_ARGS}"
+  # shellcheck disable=SC2086
+  node src/index.ts $RUN_ARGS
   exit_code=$?
 
   cycle_end_ts="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"

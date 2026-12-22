@@ -1,5 +1,17 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import {
+  AgentWorkflowRunner,
+  OmegaRuntime,
+  ToolRegistry,
+  defineWorkflow,
+  inputStep,
+  outputStep,
+  tool,
+  toolStep,
+  type AgentWorkflow,
+  type AgentWorkflowStreamEvent,
+} from "@future-agi/omega-core";
 import { runFixerAgent, type FixProposalFn } from "./agents/fixerAgent.ts";
 import { runReporterAgent } from "./agents/reporterAgent.ts";
 import { getFlakyTestsFromCheckpoint, runScoutAgent } from "./agents/scoutAgent.ts";
@@ -10,6 +22,46 @@ import {
   createInitialCheckpoint,
   type CheckpointState,
 } from "./state/checkpoint.ts";
+import { DeadHourMemoryStore } from "./state/memory.ts";
+
+const INTERRUPTED_ERROR_NAME = "DeadHourInterruptedError";
+
+class DeadHourInterruptedError extends Error {
+  constructor(stage: string) {
+    super(`DeadHour interrupted during stage "${stage}"`);
+    this.name = INTERRUPTED_ERROR_NAME;
+  }
+}
+
+function isInterruptedError(error: unknown): boolean {
+  if (error instanceof DeadHourInterruptedError) {
+    return true;
+  }
+  const message = error instanceof Error ? error.message : String(error);
+  return message.includes("DeadHour interrupted during stage");
+}
+
+function buildDeadHourWorkflow(): AgentWorkflow {
+  return defineWorkflow({
+    id: "deadhour-overnight-pipeline",
+    name: "DeadHour Overnight Flaky Test Pipeline",
+    steps: [
+      inputStep("input"),
+      toolStep("scout", "deadhour_scout", {
+        arguments: { runId: "{{input.runId}}" },
+      }),
+      toolStep("fixer", "deadhour_fixer", {
+        arguments: { runId: "{{input.runId}}" },
+      }),
+      toolStep("reporter", "deadhour_reporter", {
+        arguments: { runId: "{{input.runId}}" },
+      }),
+      outputStep("final", {
+        inputFrom: "nodes.reporter.content",
+      }),
+    ],
+  }).workflow;
+}
 
 export interface CliArgs {
   help: boolean;
@@ -180,6 +232,7 @@ export async function runOrchestrator(
   const config = options.config ?? resolveConfig(options.overrides);
   const rootDir = options.rootDir ?? process.cwd();
   const checkpointStore = new CheckpointStore(config.checkpointPath);
+  const memoryStore = new DeadHourMemoryStore(config.memoryPath);
   const { state: initialState, logger, resumed } = initializeRun(
     config,
     checkpointStore,
@@ -221,40 +274,185 @@ export async function runOrchestrator(
 
   process.on("SIGINT", onSigint);
 
+  let reportPath = currentState.reportPath;
+
+  const isResumableOmegaCheckpoint =
+    currentState.omegaCheckpoint !== undefined &&
+    currentState.omegaCheckpoint.phase !== "finished" &&
+    currentState.omegaCheckpoint.nextNodeIds.length > 0;
+
+  const tools = new ToolRegistry();
+  tools.register(
+    tool({
+      name: "deadhour_scout",
+      description:
+        "Discover pytest files, run each test repeatedly, compute flakiness scores, and checkpoint per file.",
+      inputSchema: { runId: "string" },
+      execute: async () => {
+        if (interrupted) {
+          throw new DeadHourInterruptedError("scout");
+        }
+        const latest = checkpointStore.load() ?? currentState;
+        if (latest.stage !== "scout") {
+          currentState = latest;
+          return {
+            stage: latest.stage,
+            skipped: true,
+            scannedFiles: latest.completedScoutFiles.length,
+            flakyCount: getFlakyTestsFromCheckpoint(latest).length,
+          };
+        }
+        currentState = await runScoutAgent({
+          config,
+          logger,
+          checkpointStore,
+          state: latest,
+          rootDir,
+          shouldStop: () => interrupted,
+          ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
+        });
+        if (interrupted) {
+          throw new DeadHourInterruptedError("scout");
+        }
+        return {
+          stage: currentState.stage,
+          skipped: false,
+          scannedFiles: currentState.completedScoutFiles.length,
+          flakyCount: getFlakyTestsFromCheckpoint(currentState).length,
+        };
+      },
+    })
+  );
+
+  tools.register(
+    tool({
+      name: "deadhour_fixer",
+      description:
+        "Analyze flaky tests with Gemini via @future-agi/omega-sdk, patch on isolated git branches, and verify fixes.",
+      inputSchema: { runId: "string" },
+      execute: async () => {
+        if (interrupted) {
+          throw new DeadHourInterruptedError("fixer");
+        }
+        const latest = checkpointStore.load() ?? currentState;
+        if (latest.stage !== "fixer") {
+          currentState = latest;
+          return {
+            stage: latest.stage,
+            skipped: true,
+            processedFiles: latest.completedFixerFiles.length,
+          };
+        }
+        currentState = await runFixerAgent({
+          config,
+          logger,
+          checkpointStore,
+          state: latest,
+          rootDir,
+          memoryStore,
+          shouldStop: () => interrupted,
+          ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
+          ...(options.proposeFix === undefined ? {} : { proposeFix: options.proposeFix }),
+        });
+        if (interrupted) {
+          throw new DeadHourInterruptedError("fixer");
+        }
+        return {
+          stage: currentState.stage,
+          skipped: false,
+          processedFiles: currentState.completedFixerFiles.length,
+        };
+      },
+    })
+  );
+
+  tools.register(
+    tool({
+      name: "deadhour_reporter",
+      description:
+        "Generate DeadHour's Markdown Morning Report and mark the run completed.",
+      inputSchema: { runId: "string" },
+      execute: async () => {
+        if (interrupted) {
+          throw new DeadHourInterruptedError("reporter");
+        }
+        const latest = checkpointStore.load() ?? currentState;
+        if (latest.stage === "completed") {
+          currentState = latest;
+          reportPath = latest.reportPath;
+          return {
+            stage: latest.stage,
+            skipped: true,
+            reportPath: reportPath ?? "",
+          };
+        }
+        const reportResult = await runReporterAgent({
+          config,
+          logger,
+          checkpointStore,
+          state: latest,
+          memoryStore,
+        });
+        currentState = reportResult.state;
+        reportPath = reportResult.reportPath;
+        return {
+          stage: currentState.stage,
+          skipped: false,
+          reportPath,
+        };
+      },
+    })
+  );
+
+  const workflow = buildDeadHourWorkflow();
+  const runtime = new OmegaRuntime({ tools });
+  const runner = new AgentWorkflowRunner({
+    runtime,
+    onEvent: (event: AgentWorkflowStreamEvent) => {
+      if (event.kind !== "workflow.checkpointed" || !event.checkpoint) {
+        return;
+      }
+      const latest = checkpointStore.load() ?? currentState;
+      currentState = checkpointStore.save({
+        ...latest,
+        omegaCheckpoint: event.checkpoint,
+      });
+      logger.info(
+        "orchestrator",
+        "omega_checkpoint",
+        `Saved Omega workflow checkpoint (phase=${event.checkpoint.phase}, superstep=${event.checkpoint.superstep})`,
+        {
+          workflowId: event.workflowId,
+          workflowRunId: event.workflowRunId,
+          phase: event.checkpoint.phase,
+          superstep: event.checkpoint.superstep,
+          completedNodeIds: [...event.checkpoint.completedNodeIds],
+          nextNodeIds: [...event.checkpoint.nextNodeIds],
+        }
+      );
+    },
+  });
+
+  const runInput = { input: { runId: currentState.runId } };
+
   try {
-    if (!interrupted && currentState.stage === "scout") {
-      currentState = await runScoutAgent({
-        config,
-        logger,
-        checkpointStore,
-        state: currentState,
-        rootDir,
-        ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
+    if (isResumableOmegaCheckpoint && currentState.omegaCheckpoint) {
+      logger.info(
+        "orchestrator",
+        "omega_resume",
+        `Resuming Omega workflow from superstep ${currentState.omegaCheckpoint.superstep} (next: ${currentState.omegaCheckpoint.nextNodeIds.join(", ")})`,
+        {
+          superstep: currentState.omegaCheckpoint.superstep,
+          completedNodeIds: [...currentState.omegaCheckpoint.completedNodeIds],
+          nextNodeIds: [...currentState.omegaCheckpoint.nextNodeIds],
+        }
+      );
+      await runner.resume(workflow, runInput, {
+        checkpoint: currentState.omegaCheckpoint,
+        runId: currentState.runId,
       });
-    }
-
-    if (!interrupted && currentState.stage === "fixer") {
-      currentState = await runFixerAgent({
-        config,
-        logger,
-        checkpointStore,
-        state: currentState,
-        rootDir,
-        ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
-        ...(options.proposeFix === undefined ? {} : { proposeFix: options.proposeFix }),
-      });
-    }
-
-    let reportPath = currentState.reportPath;
-    if (!interrupted && currentState.stage === "reporter") {
-      const reportResult = await runReporterAgent({
-        config,
-        logger,
-        checkpointStore,
-        state: currentState,
-      });
-      currentState = reportResult.state;
-      reportPath = reportResult.reportPath;
+    } else {
+      await runner.run(workflow, runInput);
     }
 
     if (interrupted) {
@@ -267,6 +465,10 @@ export async function runOrchestrator(
         logFilePath: logger.logFilePath,
       };
     }
+
+    const latest = checkpointStore.load() ?? currentState;
+    currentState = latest;
+    reportPath = latest.reportPath ?? reportPath;
 
     const flakyCount = getFlakyTestsFromCheckpoint(currentState).length;
     const fixerResults = Object.values(currentState.fixerResults);
@@ -293,6 +495,16 @@ export async function runOrchestrator(
       logFilePath: logger.logFilePath,
     };
   } catch (error) {
+    if (interrupted || isInterruptedError(error)) {
+      const latest = checkpointStore.load() ?? currentState;
+      return {
+        state: latest,
+        ...(latest.reportPath === undefined ? {} : { reportPath: latest.reportPath }),
+        resumed,
+        interrupted: true,
+        logFilePath: logger.logFilePath,
+      };
+    }
     const message = error instanceof Error ? error.message : String(error);
     logger.error("orchestrator", "failed", `Run ${currentState.runId} failed: ${message}`, {
       stage: currentState.stage,

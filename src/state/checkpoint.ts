@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import type { AgentWorkflowCheckpoint } from "@future-agi/omega-core";
 
 export type WorkflowStage = "scout" | "fixer" | "reporter" | "completed";
 
@@ -46,6 +47,14 @@ export interface FixerTestResult {
   completedAt: string;
 }
 
+export interface MemorySummarySnapshot {
+  recalledCount: number;
+  storedCount: number;
+  totalRecords?: number;
+  verifiedRecords?: number;
+  needsReviewRecords?: number;
+}
+
 export interface CheckpointState {
   version: number;
   runId: string;
@@ -60,6 +69,8 @@ export interface CheckpointState {
   completedFixerFiles: string[];
   scoutResults: Record<string, ScoutFileResult>;
   fixerResults: Record<string, FixerTestResult>;
+  omegaCheckpoint?: AgentWorkflowCheckpoint;
+  memorySummary?: MemorySummarySnapshot;
   reportPath?: string;
 }
 

@@ -7,7 +7,9 @@ import type {
   CheckpointStore,
   FixerTestResult,
   FlakyTestSummary,
+  MemorySummarySnapshot,
 } from "../state/checkpoint.ts";
+import type { DeadHourMemoryStore } from "../state/memory.ts";
 import { getFlakyTestsFromCheckpoint } from "./scoutAgent.ts";
 
 export interface ReporterAgentOptions {
@@ -16,6 +18,7 @@ export interface ReporterAgentOptions {
   checkpointStore: CheckpointStore;
   state: CheckpointState;
   reportFileName?: string;
+  memoryStore?: DeadHourMemoryStore;
 }
 
 export interface ReporterAgentResult {
@@ -128,6 +131,25 @@ function renderNextSteps(
   return steps.join("\n");
 }
 
+function renderMemorySection(
+  config: DeadHourConfig,
+  memorySummary?: MemorySummarySnapshot
+): string {
+  const recalled = memorySummary?.recalledCount ?? 0;
+  const stored = memorySummary?.storedCount ?? 0;
+  const lines = [
+    `- **Memory Store:** \`${config.memoryPath}\` (\`@future-agi/omega-memory\`)`,
+    `- **Prior Episodes Recalled:** ${recalled}`,
+    `- **New Episodes Stored:** ${stored}`,
+  ];
+  if (memorySummary?.totalRecords !== undefined) {
+    lines.push(
+      `- **Total Remembered Records:** ${memorySummary.totalRecords} (${memorySummary.verifiedRecords ?? 0} Verified, ${memorySummary.needsReviewRecords ?? 0} Needs Review)`
+    );
+  }
+  return lines.join("\n");
+}
+
 /**
  * Pure helper that builds the Markdown content for DeadHour's Morning Report.
  */
@@ -169,6 +191,10 @@ export function buildMorningReportMarkdown(
     `| Needs Review | ${needsReview.length} |`,
     `| Skipped | ${skipped.length} |`,
     "",
+    "## Cross-Run Memory (Omega Memory)",
+    "",
+    renderMemorySection(config, state.memorySummary),
+    "",
     "## Flaky Tests Detected",
     "",
     renderFlakyTable(flakyTests, state.fixerResults),
@@ -201,11 +227,33 @@ export async function runReporterAgent(
   fs.mkdirSync(config.reportsDir, { recursive: true });
   const reportPath = path.join(config.reportsDir, fileName);
 
-  const markdown = buildMorningReportMarkdown(options.state, config, generatedAt);
+  let stateForReport = options.state;
+  if (options.memoryStore) {
+    try {
+      const stats = await options.memoryStore.getStats();
+      stateForReport = {
+        ...stateForReport,
+        memorySummary: {
+          recalledCount: stateForReport.memorySummary?.recalledCount ?? 0,
+          storedCount: stateForReport.memorySummary?.storedCount ?? 0,
+          totalRecords: stats.totalRecords,
+          verifiedRecords: stats.verifiedRecords,
+          needsReviewRecords: stats.needsReviewRecords,
+        },
+      };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      logger.warn("reporter", "memory_stats_failed", `Could not read Omega Memory stats: ${message}`, {
+        error: message,
+      });
+    }
+  }
+
+  const markdown = buildMorningReportMarkdown(stateForReport, config, generatedAt);
   fs.writeFileSync(reportPath, markdown, "utf8");
 
   const nextState = checkpointStore.save({
-    ...options.state,
+    ...stateForReport,
     stage: "completed",
     reportPath,
   });

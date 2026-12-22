@@ -85,3 +85,18 @@ Key architectural and engineering decisions for **DeadHour**.
 - **Consequences / Rationale:**
   - Eliminating backtracking regexes removes ReDoS risk and improves clarity and predictability on arbitrary LLM output and branch slugs.
   - Because `execFileSync` passes an argument array with no shell invocation, it already avoids shell-injection risk; keeping `"git"` preserves cross-platform portability across Windows, macOS, and Linux where `git` lives in different directories.
+
+---
+
+## ADR-007: Full Omega Stack Integration (`omega-core` Workflow, `omega-sdk` Retries, `omega-memory`)
+
+- **Status:** Accepted
+- **Context:** DeadHour initially used only `@future-agi/omega-sdk`'s `runAgent` in `fixerAgent.ts`, with manual `if (stage === ...)` orchestration, no transient stream retry, and an unused `DEADHOUR_MEMORY_PATH`. A live run also hit a dropped Gemini SSE stream (`stream ended before a finish_reason or [DONE]`).
+- **Decision:**
+  - **Workflow orchestration (`@future-agi/omega-core`):** Refactored `src/index.ts` onto `defineWorkflow`, `inputStep`, `toolStep`, `outputStep`, `ToolRegistry`, `OmegaRuntime`, and `AgentWorkflowRunner` (modeled after Omega Cookbook 39). Persists `AgentWorkflowCheckpoint` snapshots inside `state/checkpoint.json` on every `workflow.checkpointed` event and resumes via `runner.resume(...)`. Added `shouldStop` checks between files in `scoutAgent.ts` and `fixerAgent.ts` for responsive `SIGINT` pausing.
+  - **Stream resilience (`@future-agi/omega-sdk`):** Added transient-error retry logic (up to 3 attempts with linear backoff) to `requestFixProposalFromGemini` in `src/agents/fixerAgent.ts`.
+  - **Cross-run episodic memory (`@future-agi/omega-memory`):** Implemented `src/state/memory.ts` using `FileMemoryStore` (`state/memory.json`, zero vector DB, `deduplicate: true`, `readLog: false`). Fixer recalls prior episodes before calling Gemini and stores non-skipped outcomes afterward; Reporter surfaces memory statistics in the Morning Report.
+- **Consequences / Rationale:**
+  - Actively exercises all three installed `@future-agi/omega-*` packages with clear, testable responsibilities.
+  - Guarantees crash-safe stage **and** per-file resumption without repeating finished work.
+  - Enables overnight 6-hour runs to build up searchable flaky-test history across cycles while tolerating transient API stream drops.

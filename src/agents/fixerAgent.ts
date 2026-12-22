@@ -18,6 +18,7 @@ import type {
   FlakyTestSummary,
   VerificationStatus,
 } from "../state/checkpoint.ts";
+import type { DeadHourMemoryStore, RecalledFixMemory } from "../state/memory.ts";
 import { getFlakyTestsFromCheckpoint } from "./scoutAgent.ts";
 
 export interface FixProposal {
@@ -32,6 +33,7 @@ export interface FixProposalRequest {
   fileContent: string;
   flakyTests: FlakyTestSummary[];
   config: DeadHourConfig;
+  priorMemories?: RecalledFixMemory[];
 }
 
 export type FixProposalFn = (request: FixProposalRequest) => Promise<FixProposal>;
@@ -44,6 +46,8 @@ export interface FixerAgentOptions {
   rootDir?: string;
   timeoutMs?: number;
   proposeFix?: FixProposalFn;
+  memoryStore?: DeadHourMemoryStore;
+  shouldStop?: () => boolean;
 }
 
 const FIXER_SYSTEM_INSTRUCTIONS = [
@@ -144,6 +148,16 @@ function buildFixPrompt(request: FixProposalRequest): string {
     sections.push("");
   }
 
+  if (request.priorMemories && request.priorMemories.length > 0) {
+    sections.push(
+      "Historical context from Omega Memory (prior runs on this file):"
+    );
+    for (const mem of request.priorMemories) {
+      sections.push(`- [${mem.status ?? "History"}] ${mem.content}`);
+    }
+    sections.push("");
+  }
+
   sections.push(
     "Current file contents:",
     "```python",
@@ -168,6 +182,28 @@ function ensureGeminiApiKeyEnv(config: DeadHourConfig): boolean {
   return true;
 }
 
+const MAX_GEMINI_ATTEMPTS = 3;
+const GEMINI_RETRY_BACKOFF_MS = 1500;
+
+function isTransientModelError(error: unknown): boolean {
+  const message = (error instanceof Error ? error.message : String(error)).toLowerCase();
+  return (
+    message.includes("stream ended before") ||
+    message.includes("incomplete") ||
+    message.includes("stalled") ||
+    message.includes("fetch failed") ||
+    message.includes("timeout") ||
+    message.includes("429") ||
+    message.includes("503") ||
+    message.includes("500") ||
+    message.includes("econnreset")
+  );
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 export async function requestFixProposalFromGemini(
   request: FixProposalRequest
 ): Promise<FixProposal> {
@@ -177,21 +213,37 @@ export async function requestFixProposalFromGemini(
     );
   }
 
-  const output = await runAgent(
-    {
-      id: "deadhour-fixer",
-      name: "DeadHour Fixer Agent",
-      instructions: FIXER_SYSTEM_INSTRUCTIONS,
-      model: request.config.geminiModel,
-    },
-    buildFixPrompt(request)
-  );
+  const prompt = buildFixPrompt(request);
+  let lastError: unknown;
 
-  const contentText = typeof output.content === "string"
-    ? output.content
-    : output.content.map((part) => ("text" in part ? String(part.text ?? "") : "")).join("");
+  for (let attempt = 1; attempt <= MAX_GEMINI_ATTEMPTS; attempt += 1) {
+    try {
+      const output = await runAgent(
+        {
+          id: "deadhour-fixer",
+          name: "DeadHour Fixer Agent",
+          instructions: FIXER_SYSTEM_INSTRUCTIONS,
+          model: request.config.geminiModel,
+        },
+        prompt
+      );
 
-  return parseFixProposal(contentText);
+      const contentText = typeof output.content === "string"
+        ? output.content
+        : output.content.map((part) => ("text" in part ? String(part.text ?? "") : "")).join("");
+
+      return parseFixProposal(contentText);
+    } catch (error) {
+      lastError = error;
+      if (attempt < MAX_GEMINI_ATTEMPTS && isTransientModelError(error)) {
+        await sleep(GEMINI_RETRY_BACKOFF_MS * attempt);
+        continue;
+      }
+      throw error;
+    }
+  }
+
+  throw lastError instanceof Error ? lastError : new Error(String(lastError));
 }
 
 function groupFlakyTestsByFile(
@@ -260,6 +312,8 @@ export async function runFixerAgent(
   const flakyTests = getFlakyTestsFromCheckpoint(state);
   const groupedByFile = groupFlakyTestsByFile(flakyTests);
   const completedSet = new Set(state.completedFixerFiles);
+  let recalledCount = state.memorySummary?.recalledCount ?? 0;
+  let storedCount = state.memorySummary?.storedCount ?? 0;
 
   logger.info(
     "fixer",
@@ -274,6 +328,20 @@ export async function runFixerAgent(
   );
 
   for (const [testFile, fileFlakyTests] of groupedByFile.entries()) {
+    if (options.shouldStop?.()) {
+      logger.warn(
+        "fixer",
+        "interrupted",
+        `Fixer paused before ${testFile} (${state.completedFixerFiles.length}/${groupedByFile.size} file(s) checkpointed)`,
+        {
+          testFile,
+          completedCount: state.completedFixerFiles.length,
+          totalFiles: groupedByFile.size,
+        }
+      );
+      return state;
+    }
+
     if (completedSet.has(testFile)) {
       logger.debug("fixer", "skip_file", `Skipping already processed file ${testFile}`, {
         testFile,
@@ -358,17 +426,48 @@ export async function runFixerAgent(
 
     const fileContent = fs.readFileSync(sourcePath, "utf8");
 
+    let priorMemories: RecalledFixMemory[] = [];
+    if (options.memoryStore) {
+      try {
+        priorMemories = await options.memoryStore.recallPriorFixes(
+          testFile,
+          fileFlakyTests.map((t) => t.testName)
+        );
+        if (priorMemories.length > 0) {
+          recalledCount += priorMemories.length;
+          logger.info(
+            "fixer",
+            "memory_recalled",
+            `Recalled ${priorMemories.length} prior Omega Memory record(s) for ${testFile}`,
+            {
+              testFile,
+              count: priorMemories.length,
+              memoryIds: priorMemories.map((m) => m.id),
+            }
+          );
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        logger.warn("fixer", "memory_recall_failed", `Omega Memory recall failed for ${testFile}: ${message}`, {
+          testFile,
+          error: message,
+        });
+      }
+    }
+
     let proposal: FixProposal;
     try {
       logger.info("fixer", "analyze", `Analyzing ${testFile} with ${config.geminiModel}`, {
         testFile,
         testIds: fileFlakyTests.map((t) => t.testId),
+        priorMemoryCount: priorMemories.length,
       });
       proposal = await proposeFix({
         testFile,
         fileContent,
         flakyTests: fileFlakyTests,
         config,
+        ...(priorMemories.length > 0 ? { priorMemories } : {}),
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -533,6 +632,37 @@ export async function runFixerAgent(
       }
     }
 
+    if (options.memoryStore) {
+      const scoreByTestId = new Map(fileFlakyTests.map((t) => [t.testId, t.flakinessScore]));
+      for (const result of Object.values(fileResults)) {
+        try {
+          const savedRecord = await options.memoryStore.recordFixOutcome(result, {
+            runId: state.runId,
+            flakinessScore: scoreByTestId.get(result.testId) ?? 0,
+          });
+          if (savedRecord) {
+            storedCount += 1;
+            logger.info(
+              "fixer",
+              "memory_stored",
+              `Stored Omega Memory record ${savedRecord.id} for ${result.testId} (${result.status})`,
+              {
+                testId: result.testId,
+                memoryId: savedRecord.id,
+                status: result.status,
+              }
+            );
+          }
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          logger.warn("fixer", "memory_store_failed", `Omega Memory store failed for ${result.testId}: ${message}`, {
+            testId: result.testId,
+            error: message,
+          });
+        }
+      }
+    }
+
     completedSet.add(testFile);
     state = {
       ...state,
@@ -540,6 +670,11 @@ export async function runFixerAgent(
       fixerResults: {
         ...state.fixerResults,
         ...fileResults,
+      },
+      memorySummary: {
+        ...state.memorySummary,
+        recalledCount,
+        storedCount,
       },
     };
     state = checkpointStore.save(state);

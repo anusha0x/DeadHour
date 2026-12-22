@@ -23,6 +23,7 @@ export interface ScoutAgentOptions {
   state: CheckpointState;
   rootDir?: string;
   timeoutMs?: number;
+  shouldStop?: () => boolean;
 }
 
 /**
@@ -118,6 +119,20 @@ export async function runScoutAgent(
   const completedSet = new Set(state.completedScoutFiles);
 
   for (const testFile of state.discoveredTestFiles) {
+    if (options.shouldStop?.()) {
+      logger.warn(
+        "scout",
+        "interrupted",
+        `Scout paused before ${testFile} (${state.completedScoutFiles.length}/${state.discoveredTestFiles.length} file(s) checkpointed)`,
+        {
+          testFile,
+          completedCount: state.completedScoutFiles.length,
+          totalFiles: state.discoveredTestFiles.length,
+        }
+      );
+      return state;
+    }
+
     if (completedSet.has(testFile)) {
       logger.debug("scout", "skip_file", `Skipping already checkpointed file ${testFile}`, {
         testFile,
