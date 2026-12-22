@@ -12,18 +12,25 @@ RUN apt-get update \
 
 WORKDIR /app
 
-# Install Python test runner dependencies in the isolated venv
+# Install pinned Python test runner wheels only (no source setup scripts)
 COPY sample-target/requirements.txt ./sample-target/requirements.txt
-RUN pip install --no-cache-dir -r sample-target/requirements.txt
+RUN pip install --no-cache-dir --only-binary :all: -r sample-target/requirements.txt
 
-# Install Node.js dependencies
-COPY package*.json ./
-RUN npm ci
+# Install Node.js dependencies without running lifecycle scripts
+COPY package.json package-lock.json ./
+RUN npm ci --ignore-scripts
 
-# Copy repository files
-COPY . .
+# Copy only required project files (never recursive COPY . .)
+COPY --chown=node:node src ./src
+COPY --chown=node:node sample-target ./sample-target
+COPY --chown=node:node scripts ./scripts
+COPY --chown=node:node tsconfig.json README.md LICENSE ./
 
-# Ensure runtime directories exist and soak script is executable
-RUN mkdir -p runs reports state && chmod +x scripts/soak-6h.sh
+# Ensure runtime directories exist, are owned by non-root user, and soak script is executable
+RUN mkdir -p runs reports state \
+    && chown -R node:node /app "${VIRTUAL_ENV}" \
+    && chmod +x scripts/soak-6h.sh
+
+USER node
 
 CMD ["node", "src/index.ts", "--dry-run"]
