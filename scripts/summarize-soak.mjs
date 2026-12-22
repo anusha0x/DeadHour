@@ -1,18 +1,133 @@
 import fs from "node:fs";
 import path from "node:path";
 
-const logPath = path.resolve(
-  process.argv[2] ?? process.env.SOAK_LOG_FILE ?? path.join("runs", "soak-6h.log")
-);
-const outputPath = path.resolve(
-  process.argv[3] ??
-    process.env.SOAK_SUMMARY_PATH ??
-    path.join("reports", "SOAK_SUMMARY.md")
-);
-const checkpointPath = path.resolve(
-  process.env.SOAK_CHECKPOINT_PATH ?? path.join("state", "checkpoint.json")
-);
-const reportsDir = path.resolve(process.env.SOAK_REPORTS_DIR ?? "reports");
+const WORKSPACE_ROOT = path.resolve(process.cwd());
+const RUNS_DIR = path.resolve(WORKSPACE_ROOT, "runs");
+const REPORTS_DIR = path.resolve(WORKSPACE_ROOT, "reports");
+const STATE_DIR = path.resolve(WORKSPACE_ROOT, "state");
+
+const DEFAULT_LOG_FILE = "soak-6h.log";
+const DEFAULT_SUMMARY_FILE = "SOAK_SUMMARY.md";
+const DEFAULT_CHECKPOINT_FILE = "checkpoint.json";
+
+const SAFE_SEGMENT_RE = /^[a-zA-Z0-9._-]+$/;
+const SAFE_RUN_ID_RE = /^[a-zA-Z0-9_-]+$/;
+const SAFE_MORNING_REPORT_RE = /^morning-report-([a-zA-Z0-9_-]+)\.md$/;
+
+function hasControlCharsOrNull(value) {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code < 0x20 || code === 0x7f) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function stripMatchingBasePrefix(input, baseDir) {
+  const baseName = path.basename(baseDir);
+  const prefix = `${baseName}/`;
+  if (input.startsWith(prefix)) {
+    return input.slice(prefix.length);
+  }
+  return input;
+}
+
+function validateRelativeSegments(relativePath, label) {
+  const segments = relativePath.split("/");
+  for (const segment of segments) {
+    if (
+      !segment ||
+      segment === "." ||
+      segment === ".." ||
+      !SAFE_SEGMENT_RE.test(segment)
+    ) {
+      throw new Error(`Invalid ${label} path segment: "${segment}"`);
+    }
+  }
+}
+
+/**
+ * Resolves a relative path safely inside `baseDir`, blocking null bytes,
+ * control characters, backslashes, absolute paths, traversal (".."),
+ * and sibling-prefix escapes (e.g., "reports-evil").
+ */
+function safeResolve(baseDir, inputPath, label = "path") {
+  if (typeof inputPath !== "string" || inputPath.length === 0) {
+    throw new Error(`Invalid ${label}: expected a non-empty string`);
+  }
+  if (hasControlCharsOrNull(inputPath) || inputPath.includes("\\")) {
+    throw new Error(`Invalid ${label}: forbidden control characters or backslash`);
+  }
+  if (path.isAbsolute(inputPath) || inputPath.startsWith("/")) {
+    throw new Error(`Invalid ${label}: absolute paths are not allowed`);
+  }
+
+  const candidate = stripMatchingBasePrefix(inputPath, baseDir);
+  if (!candidate) {
+    throw new Error(`Invalid ${label}: path resolves to base directory`);
+  }
+  validateRelativeSegments(candidate, label);
+
+  const resolvedBase = path.resolve(baseDir);
+  const resolved = path.resolve(resolvedBase, candidate);
+  const rel = path.relative(resolvedBase, resolved);
+
+  if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) {
+    throw new Error(
+      `Invalid ${label}: path escapes base directory "${path.basename(resolvedBase)}"`
+    );
+  }
+  return resolved;
+}
+
+/**
+ * Resolves an optional subdirectory override inside `WORKSPACE_ROOT`.
+ * Allows the exact default directory name (e.g., "reports") itself.
+ */
+function safeResolveReportsDir(inputPath) {
+  if (typeof inputPath !== "string" || inputPath.length === 0) {
+    return REPORTS_DIR;
+  }
+  if (hasControlCharsOrNull(inputPath) || inputPath.includes("\\")) {
+    throw new Error("Invalid reports directory: forbidden control characters or backslash");
+  }
+  if (path.isAbsolute(inputPath) || inputPath.startsWith("/")) {
+    throw new Error("Invalid reports directory: absolute paths are not allowed");
+  }
+  validateRelativeSegments(inputPath, "reports directory");
+
+  const resolved = path.resolve(WORKSPACE_ROOT, inputPath);
+  const rel = path.relative(WORKSPACE_ROOT, resolved);
+  if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) {
+    throw new Error("Invalid reports directory: path escapes workspace root");
+  }
+  const relToReports = path.relative(REPORTS_DIR, resolved);
+  if (relToReports.startsWith("..") || path.isAbsolute(relToReports)) {
+    throw new Error('Invalid reports directory: must stay within "reports"');
+  }
+  return resolved;
+}
+
+function assertContainedRealPath(baseDir, targetPath, label) {
+  const realBase = fs.realpathSync(baseDir);
+  const realTarget = fs.realpathSync(targetPath);
+  const rel = path.relative(realBase, realTarget);
+  if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) {
+    throw new Error(`Invalid ${label}: resolved symlink escapes base directory`);
+  }
+  return realTarget;
+}
+
+function readSafeCliInput(rawArg, envValue, fallback) {
+  if (rawArg !== undefined && rawArg !== "") {
+    return rawArg;
+  }
+  if (envValue !== undefined && envValue !== "") {
+    return envValue;
+  }
+  return fallback;
+}
 
 const IST_TIME_FORMAT = new Intl.DateTimeFormat("en-US", {
   timeZone: "Asia/Kolkata",
@@ -78,13 +193,20 @@ function calculateMedian(values) {
   return (sorted[mid - 1] + sorted[mid]) / 2;
 }
 
-function toRelativeLink(fromFilePath, targetFilePath) {
+function toSafeRelativeLink(fromFilePath, targetFilePath) {
   const rel = path.relative(path.dirname(fromFilePath), targetFilePath).replaceAll("\\", "/");
-  return rel.startsWith(".") || rel.startsWith("/") ? rel : `./${rel}`;
+  const normalized = rel.startsWith(".") || rel.startsWith("/") ? rel : `./${rel}`;
+  if (hasControlCharsOrNull(normalized) || normalized.includes(")") || normalized.includes("(")) {
+    throw new Error(`Unsafe markdown link target: "${normalized}"`);
+  }
+  return normalized;
 }
 
 function toDisplayPath(targetFilePath) {
-  return path.relative(process.cwd(), targetFilePath).replaceAll("\\", "/") || path.basename(targetFilePath);
+  return (
+    path.relative(WORKSPACE_ROOT, targetFilePath).replaceAll("\\", "/") ||
+    path.basename(targetFilePath)
+  );
 }
 
 function parseSoakLog(content) {
@@ -143,24 +265,32 @@ function parseSoakLog(content) {
 
 function findLatestMorningReport(dirPath) {
   if (!fs.existsSync(dirPath)) return null;
-  const candidates = fs
-    .readdirSync(dirPath, { withFileTypes: true })
-    .filter(
-      (entry) =>
-        entry.isFile() &&
-        entry.name.startsWith("morning-report-") &&
-        entry.name.endsWith(".md")
-    )
-    .map((entry) => {
-      const fullPath = path.join(dirPath, entry.name);
-      return { name: entry.name, fullPath, mtimeMs: fs.statSync(fullPath).mtimeMs };
-    })
-    .sort((a, b) => b.name.localeCompare(a.name) || b.mtimeMs - a.mtimeMs);
+  const candidates = [];
 
-  return candidates[0]?.fullPath ?? null;
+  for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    const match = SAFE_MORNING_REPORT_RE.exec(entry.name);
+    if (!match) continue;
+    const runId = match[1];
+    if (!SAFE_RUN_ID_RE.test(runId)) continue;
+
+    const baseName = path.basename(entry.name);
+    if (baseName !== entry.name) continue;
+
+    const fullPath = safeResolve(REPORTS_DIR, path.relative(REPORTS_DIR, path.join(dirPath, baseName)).replaceAll("\\", "/"), "morning report");
+    candidates.push({
+      name: baseName,
+      runId,
+      fullPath,
+      mtimeMs: fs.statSync(fullPath).mtimeMs,
+    });
+  }
+
+  candidates.sort((a, b) => b.name.localeCompare(a.name) || b.mtimeMs - a.mtimeMs);
+  return candidates[0] ?? null;
 }
 
-function buildBriefing(parsed, latestReportPath) {
+function buildBriefing(parsed, logPath, outputPath, checkpointPath, latestReport) {
   const { runStartTs, runEndTs, configuredIntervalSec, runStatus, cycles } = parsed;
   const total = cycles.length;
   const failed = cycles.filter((c) => c.exitCode !== 0);
@@ -263,16 +393,16 @@ function buildBriefing(parsed, latestReportPath) {
     "",
     "## Links",
     "",
-    `- [Soak log (${toDisplayPath(logPath)})](${toRelativeLink(outputPath, logPath)})`
+    `- [Soak log (${toDisplayPath(logPath)})](${toSafeRelativeLink(outputPath, logPath)})`
   );
-  if (fs.existsSync(checkpointPath)) {
+  if (checkpointPath && fs.existsSync(checkpointPath)) {
     lines.push(
-      `- [Checkpoint (${toDisplayPath(checkpointPath)})](${toRelativeLink(outputPath, checkpointPath)})`
+      `- [Checkpoint (${toDisplayPath(checkpointPath)})](${toSafeRelativeLink(outputPath, checkpointPath)})`
     );
   }
-  if (latestReportPath) {
+  if (latestReport) {
     lines.push(
-      `- [Newest morning report (${path.basename(latestReportPath)})](${toRelativeLink(outputPath, latestReportPath)})`
+      `- [Newest morning report (${latestReport.name})](${toSafeRelativeLink(outputPath, latestReport.fullPath)})`
     );
   }
   lines.push("");
@@ -281,17 +411,57 @@ function buildBriefing(parsed, latestReportPath) {
 }
 
 function main() {
-  if (!fs.existsSync(logPath)) {
-    throw new Error(`Soak log file not found: ${logPath}`);
-  }
-  const parsed = parseSoakLog(fs.readFileSync(logPath, "utf8"));
-  const latestReportPath = findLatestMorningReport(reportsDir);
-  const markdown = buildBriefing(parsed, latestReportPath);
+  const rawLogInput = readSafeCliInput(
+    process.argv[2],
+    process.env.SOAK_LOG_FILE,
+    DEFAULT_LOG_FILE
+  );
+  const rawOutputInput = readSafeCliInput(
+    process.argv[3],
+    process.env.SOAK_SUMMARY_PATH,
+    DEFAULT_SUMMARY_FILE
+  );
+  const rawCheckpointInput = readSafeCliInput(
+    undefined,
+    process.env.SOAK_CHECKPOINT_PATH,
+    DEFAULT_CHECKPOINT_FILE
+  );
 
-  fs.mkdirSync(path.dirname(outputPath), { recursive: true });
-  fs.writeFileSync(outputPath, markdown, "utf8");
+  const safeLogPath = safeResolve(RUNS_DIR, rawLogInput, "soak log");
+  const safeOutputPath = safeResolve(REPORTS_DIR, rawOutputInput, "summary output");
+  const safeCheckpointPath = safeResolve(STATE_DIR, rawCheckpointInput, "checkpoint");
+  const safeReportsDir = safeResolveReportsDir(process.env.SOAK_REPORTS_DIR);
+
+  if (!fs.existsSync(safeLogPath)) {
+    throw new Error(`Soak log file not found: ${toDisplayPath(safeLogPath)}`);
+  }
+
+  const realLogPath = assertContainedRealPath(RUNS_DIR, safeLogPath, "soak log");
+  const parsed = parseSoakLog(fs.readFileSync(realLogPath, "utf8"));
+  const latestReport = findLatestMorningReport(safeReportsDir);
+  const markdown = buildBriefing(
+    parsed,
+    safeLogPath,
+    safeOutputPath,
+    safeCheckpointPath,
+    latestReport
+  );
+
+  fs.mkdirSync(REPORTS_DIR, { recursive: true });
+  const outputParent = path.dirname(safeOutputPath);
+  const parentRel = path.relative(REPORTS_DIR, outputParent);
+  if (parentRel.startsWith("..") || path.isAbsolute(parentRel)) {
+    throw new Error('Invalid summary output directory: escapes "reports"');
+  }
+  fs.mkdirSync(outputParent, { recursive: true });
+
+  const finalOutputRel = path.relative(REPORTS_DIR, safeOutputPath);
+  if (!finalOutputRel || finalOutputRel.startsWith("..") || path.isAbsolute(finalOutputRel)) {
+    throw new Error('Invalid summary output path: escapes "reports"');
+  }
+  fs.writeFileSync(safeOutputPath, markdown, "utf8");
   console.log(
-    `[DeadHour] Stability summary written to ${outputPath} (${parsed.cycles.length} cycles)`
+    `[DeadHour] Stability summary written to ${toDisplayPath(safeOutputPath)} (${parsed.cycles.length} cycles)`
   );
 }
 
