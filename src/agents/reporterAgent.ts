@@ -81,6 +81,9 @@ function renderFixDetails(fixerResults: FixerTestResult[]): string {
       `- **File:** \`${result.testFile}\``,
       `- **Branch:** ${result.branchName ? `\`${result.branchName}\`` : "_(none created)_"}`,
       `- **Verification:** ${result.verificationPasses}/${result.verificationRuns} passed`,
+      ...(result.reviewReasons && result.reviewReasons.length > 0
+        ? [`- **Review Reason:** ${result.reviewReasons.join("; ")}`]
+        : []),
       `- **Completed At:** ${result.completedAt}`,
       `- **Root Cause:** ${result.rootCause}`,
     ];

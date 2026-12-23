@@ -43,6 +43,7 @@ export interface FixerTestResult {
   status: VerificationStatus;
   verificationRuns: number;
   verificationPasses: number;
+  reviewReasons?: string[];
   notes?: string;
   completedAt: string;
 }

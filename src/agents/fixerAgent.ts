@@ -54,7 +54,12 @@ const FIXER_SYSTEM_INSTRUCTIONS = [
   "You are DeadHour's Fixer Agent, an expert Python/pytest engineer specializing in eliminating flaky tests.",
   "Analyze the flaky test file and the captured failure logs carefully.",
   "Propose the smallest safe change to remove non-determinism (timing races, unseeded randomness, shared mutable state, clock dependence, ordering assumptions, or missing isolation/fixtures) while preserving the test's real assertions.",
-  "Do not delete tests, weaken assertions to trivial truths, or add blind retries.",
+  "You MUST NOT:",
+  "- weaken, alter, or remove existing assertions",
+  "- raise time budgets, latency limits, or numeric thresholds",
+  "- add skip, xfail, flaky markers, or retry loops/decorators",
+  "- change simulated latency (e.g., time.sleep durations) or random ranges just to make a test pass",
+  "You MAY seed or mock randomness (e.g., random.seed or monkeypatch), inject a fake clock, or use proper thread synchronization (e.g., threading.Event or thread.join), as long as the test still checks the same behaviour.",
   "Respond with ONLY a single valid JSON object (no extra prose) matching this exact shape:",
   '{ "rootCause": string, "updatedContent": string, "summary": string, "notes": string }',
   "- rootCause: concise explanation of why the test(s) are flaky.",
@@ -244,6 +249,158 @@ export async function requestFixProposalFromGemini(
   }
 
   throw lastError instanceof Error ? lastError : new Error(String(lastError));
+}
+
+const SKIP_OR_XFAIL_RE =
+  /\b(?:pytest\.skip|pytest\.mark\.skip|pytest\.mark\.skipif|pytest\.xfail|pytest\.mark\.xfail|unittest\.skip|skipTest)\b/;
+const RETRY_OR_FLAKY_RE =
+  /\b(?:pytest\.mark\.flaky|reruns|tenacity|retrying)\b|@retry\b/;
+const NUMERIC_ASSIGN_RE =
+  /^([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*(-?\d+(?:\.\d+)?)(?=\s|$|#)/;
+const COMPARISON_NUM_RE = /(?:<=|>=|<|>|==|!=)\s*(-?\d+(?:\.\d+)?)\b/g;
+
+function extractFunctionCalls(line: string, fnName: string): string[] {
+  const calls: string[] = [];
+  const token = `${fnName}(`;
+  let searchFrom = 0;
+
+  while (searchFrom < line.length) {
+    const start = line.indexOf(token, searchFrom);
+    if (start < 0) break;
+
+    let depth = 0;
+    let end = -1;
+    for (let i = start + token.length - 1; i < line.length; i += 1) {
+      if (line[i] === "(") depth += 1;
+      else if (line[i] === ")") {
+        depth -= 1;
+        if (depth === 0) {
+          end = i;
+          break;
+        }
+      }
+    }
+    if (end < 0) break;
+    calls.push(line.slice(start, end + 1));
+    searchFrom = end + 1;
+  }
+
+  return calls;
+}
+
+function isCommentOnly(trimmedLine: string): boolean {
+  return trimmedLine.length === 0 || trimmedLine.startsWith("#");
+}
+
+function isAssertionLine(trimmedLine: string): boolean {
+  return trimmedLine.startsWith("assert ") || trimmedLine.startsWith("self.assert");
+}
+
+function extractRandomCalls(line: string): string[] {
+  const names = [
+    "random.uniform",
+    "random.randint",
+    "random.randrange",
+    "random.choice",
+    "random.choices",
+    "random.gauss",
+    "random.normalvariate",
+    "random.expovariate",
+  ];
+  const found: string[] = [];
+  for (const name of names) {
+    found.push(...extractFunctionCalls(line, name));
+  }
+  return found;
+}
+
+/**
+ * Inspects a unified git diff for changes that may weaken or hide a flaky test
+ * instead of fixing its root cause. Returns human-readable reasons; empty means
+ * no suspicious edit was detected.
+ */
+export function inspectFixDiff(diff: string): string[] {
+  const removed: string[] = [];
+  const added: string[] = [];
+
+  for (const rawLine of diff.split(/\r?\n/)) {
+    if (rawLine.startsWith("---") || rawLine.startsWith("+++")) continue;
+    if (rawLine.startsWith("-")) {
+      const trimmed = rawLine.slice(1).trim();
+      if (!isCommentOnly(trimmed)) removed.push(trimmed);
+    } else if (rawLine.startsWith("+")) {
+      const trimmed = rawLine.slice(1).trim();
+      if (!isCommentOnly(trimmed)) added.push(trimmed);
+    }
+  }
+
+  const reasons = new Set<string>();
+  const addedSet = new Set(added);
+
+  for (const line of added) {
+    if (SKIP_OR_XFAIL_RE.test(line)) {
+      reasons.add(`Added skip/xfail marker: ${line}`);
+    }
+    if (RETRY_OR_FLAKY_RE.test(line)) {
+      reasons.add(`Added retry/flaky marker: ${line}`);
+    }
+  }
+
+  for (const line of removed) {
+    if (isAssertionLine(line) && !addedSet.has(line)) {
+      reasons.add(`Changed or removed assertion: ${line}`);
+    }
+  }
+
+  const removedNums = new Map<string, string>();
+  for (const line of removed) {
+    const match = NUMERIC_ASSIGN_RE.exec(line);
+    if (match) removedNums.set(match[1], match[2]);
+  }
+  for (const line of added) {
+    const match = NUMERIC_ASSIGN_RE.exec(line);
+    if (
+      match &&
+      removedNums.has(match[1]) &&
+      Number(removedNums.get(match[1])) !== Number(match[2])
+    ) {
+      reasons.add(
+        `Changed numeric threshold: ${match[1]} (${removedNums.get(match[1])} -> ${match[2]})`
+      );
+    }
+  }
+
+  const removedComparisons = new Set<string>();
+  for (const line of removed) {
+    for (const match of line.matchAll(COMPARISON_NUM_RE)) {
+      removedComparisons.add(match[1]);
+    }
+  }
+  for (const line of added) {
+    for (const match of line.matchAll(COMPARISON_NUM_RE)) {
+      if (removedComparisons.size > 0 && !removedComparisons.has(match[1])) {
+        reasons.add(`Changed comparison threshold: ${line}`);
+      }
+    }
+  }
+
+  const removedSleeps = removed.flatMap((line) => extractFunctionCalls(line, "time.sleep"));
+  const addedSleeps = added.flatMap((line) => extractFunctionCalls(line, "time.sleep"));
+  for (const sleepCall of addedSleeps) {
+    if (!removedSleeps.includes(sleepCall)) {
+      reasons.add(`Changed or added sleep duration: ${sleepCall}`);
+    }
+  }
+
+  const removedRandoms = removed.flatMap((line) => extractRandomCalls(line));
+  const addedRandoms = added.flatMap((line) => extractRandomCalls(line));
+  for (const randomCall of removedRandoms) {
+    if (!addedRandoms.includes(randomCall)) {
+      reasons.add(`Changed or removed random range: ${randomCall}`);
+    }
+  }
+
+  return [...reasons];
 }
 
 function groupFlakyTestsByFile(
@@ -548,6 +705,8 @@ export async function runFixerAgent(
           diffLength: diff.length,
         });
 
+        const reviewReasons = inspectFixDiff(diff);
+
         for (const test of fileFlakyTests) {
           let passes = 0;
           let firstFailure: string | undefined;
@@ -565,13 +724,17 @@ export async function runFixerAgent(
             }
           }
 
+          const passedAll = passes === config.verifyRuns;
           const status: VerificationStatus =
-            passes === config.verifyRuns ? "Verified" : "Needs Review";
+            passedAll && reviewReasons.length === 0 ? "Verified" : "Needs Review";
           const noteParts: string[] = [];
           if (proposal.notes) {
             noteParts.push(proposal.notes);
           }
-          if (status === "Needs Review") {
+          if (reviewReasons.length > 0) {
+            noteParts.push(`Flagged for review: ${reviewReasons.join("; ")}.`);
+          }
+          if (!passedAll) {
             noteParts.push(
               `Verification passed ${passes}/${config.verifyRuns} run(s).${firstFailure ? ` First failure: ${firstFailure}` : ""}`
             );
@@ -587,6 +750,7 @@ export async function runFixerAgent(
             status,
             verificationRuns: config.verifyRuns,
             verificationPasses: passes,
+            ...(reviewReasons.length > 0 ? { reviewReasons } : {}),
             ...(notes === undefined ? {} : { notes }),
             completedAt: new Date().toISOString(),
           };
@@ -602,6 +766,7 @@ export async function runFixerAgent(
               status,
               verificationRuns: config.verifyRuns,
               verificationPasses: passes,
+              ...(reviewReasons.length > 0 ? { reviewReasons } : {}),
             }
           );
         }
