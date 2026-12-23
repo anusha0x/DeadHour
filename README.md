@@ -303,3 +303,11 @@ Each cycle also appends start/end timestamps, mode (`FRESH` or `RESUME`), exit c
 - **Project Key:** `anusha0x_DeadHour`
 - **Dashboard:** `https://sonarcloud.io/project/overview?id=anusha0x_DeadHour`
 - **Issues & Feedback Log:** [`FEEDBACK_NOTES.md`](./FEEDBACK_NOTES.md)
+
+## 8. How this was built
+
+Tirion was the main tool used to build DeadHour. We also used:
+
+- Antigravity for code changes, testing and Git work
+- Gemini as the model inside DeadHour, and in our tools
+- Claude for planning, prompts, troubleshooting and drafting text
