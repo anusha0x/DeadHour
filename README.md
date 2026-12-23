@@ -85,12 +85,20 @@ docker run --rm \
 
 ```text
 DeadHour/
-├── sample-target/              # Sample pytest target suite for testing
-│   ├── requirements.txt        # Python dependencies (pytest)
-│   ├── test_flaky.py           # Intentionally flaky test cases
-│   └── test_stable.py          # Deterministic passing test cases
+├── sample-target/              # Sample pytest target suite (6 files, 13 tests)
+│   ├── requirements.txt        # Hash-locked Python dependencies (pytest==9.2.0)
+│   ├── test_flaky.py           # Flaky #1: worker race condition & unseeded jitter budget
+│   ├── test_flaky_state.py     # Flaky #2: PYTHONHASHSEED set order & wall-clock ms parity
+│   ├── test_always_failing.py  # Deterministic 0/N failure (verifies Scout skips LLM)
+│   ├── test_stable.py          # Deterministic passing tests (math & normalization)
+│   ├── test_stable_parser.py   # Deterministic passing tests (slug & JSON stage parsing)
+│   └── test_stable_retry_policy.py # Deterministic passing tests (backoff & flakiness formula)
+├── tests/
+│   └── diffGuard.test.ts       # Unit tests replaying weakened-fix diffs against inspectFixDiff
 ├── src/
-│   ├── index.ts                # Main orchestrator CLI (Scout -> Fixer -> Reporter, SIGINT/resume)
+│   ├── index.ts                # Main orchestrator CLI (Omega workflow, SIGINT/resume)
+│   ├── soak.ts                 # Cross-platform 6-hour soak runner (native SIGINT, smart resume)
+│   ├── shift-report.ts         # Consolidates cycle JSONL logs into one Morning Shift Report
 │   ├── config.ts               # .env loader and runtime configuration resolver
 │   ├── logger.ts               # Structured JSONL run logger
 │   ├── pytest-runner.ts        # Test discovery, collection, execution, and flakiness scoring
@@ -221,10 +229,41 @@ npm start
 When `state/checkpoint.json` exists and `stage !== "completed"`, the orchestrator automatically:
 
 - Reuses the previous `runId` and appends to the same JSONL log file in `runs/`.
-- Resumes at the recorded stage (`scout`, `fixer`, or `reporter`).
+- Resumes at the recorded stage (`scout`, `fixer`, or `reporter`) via Omega's `runner.resume(...)`.
 - Skips any test file already listed in `completedScoutFiles` or `completedFixerFiles`.
 
 Once a run reaches `stage: "completed"`, the next invocation automatically starts a new run.
+
+### Pull-the-Plug Test (Crash & Resume Verification)
+
+The expanded `sample-target/` suite contains **6 Python test files** (2 flaky files, 1 deterministic always-failing file, and 3 stable files), giving you plenty of time to interrupt mid-run and verify both **per-file** and **Omega stage** resumption:
+
+1. **Start a fresh run** (use `--dry-run` to skip Gemini/Git branches, or omit `--dry-run` for a live fix test):
+   ```bash
+   node src/index.ts --fresh --runs 5 --dry-run
+   ```
+2. **Interrupt mid-run:** Wait ~5–8 seconds, then press **`Ctrl+C` once** (or close the terminal window to simulate a crash).
+3. **Inspect the saved checkpoint** (`state/checkpoint.json`):
+   - Confirm `stage` is not `"completed"` (typically `"scout"` or `"fixer"`).
+   - Confirm `completedScoutFiles` already lists the finished subset (e.g., 2–4 of 6 files) and `omegaCheckpoint` records the current `superstep` / `nextNodeIds`.
+4. **Resume WITHOUT `--fresh`:**
+   ```bash
+   node src/index.ts --dry-run
+   ```
+5. **Verify no finished work was repeated:**
+   - Check the terminal and the same `runs/run-<runId>.jsonl` file for `"step": "resume"` (and `"step": "omega_resume"` when resuming a saved Omega superstep).
+   - Confirm already-completed files in `completedScoutFiles` / `completedFixerFiles` are skipped and only remaining work executes.
+   - Confirm `sample-target/test_always_failing.py` scores **`0.00`** (`0/5` passed, `isFlaky: false`) and is **never** sent to the Fixer LLM.
+
+*(With live Gemini enabled, `test_flaky.py` and `test_flaky_state.py` run as two separate Fixer files — allowing you to interrupt between them and verify per-file Fixer checkpointing as well.)*
+
+### Unit Tests
+
+Run the Diff Guard unit test suite (replaying real weakened-fix diff hunks):
+
+```bash
+node --test tests/diffGuard.test.ts
+```
 
 ---
 

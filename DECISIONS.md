@@ -100,3 +100,17 @@ Key architectural and engineering decisions for **DeadHour**.
   - Actively exercises all three installed `@future-agi/omega-*` packages with clear, testable responsibilities.
   - Guarantees crash-safe stage **and** per-file resumption without repeating finished work.
   - Enables overnight 6-hour runs to build up searchable flaky-test history across cycles while tolerating transient API stream drops.
+
+---
+
+## ADR-008: Deterministic Diff Guard & Expanded Reproducible Test Corpus
+
+- **Status:** Accepted
+- **Context:** A live Docker run (`125af2e`) demonstrated that an LLM fix can pass `5/5` verification re-runs while quietly weakening the test (raising `budget_seconds` from `0.025` to `0.050` and shortening simulated sleep). Additionally, the original 2-file `sample-target/` suite completed Scout in ~3.5 seconds and contained only one flaky file, making interactive pull-the-plug testing difficult and leaving deterministic `0/N` failure filtering and per-file Fixer resume unexercised.
+- **Decision:**
+  - **Diff Guard (`inspectFixDiff` in `src/agents/fixerAgent.ts`):** Deterministically inspects the unified git diff after verification passes, flagging added `skip`/`xfail`/`flaky`/`retry` markers, altered/removed assertions, changed numeric or comparison thresholds, changed `time.sleep` durations, and changed/removed `random.*` range calls. Any hit downgrades the fix to **Needs Review** with explicit reasons, even when all verification runs pass. Covered by `tests/diffGuard.test.ts` replaying exact commit `125af2e` hunks.
+  - **Expanded `sample-target/` corpus (6 files, 13 tests):** Kept `test_flaky.py` and `test_stable.py` intact and added `test_flaky_state.py` (cross-subprocess `PYTHONHASHSEED` set order & wall-clock millisecond parity), `test_always_failing.py` (deterministic `0/N` regression confirming Scout scores `0.00` and skips the LLM), `test_stable_parser.py`, and `test_stable_retry_policy.py`.
+- **Consequences / Rationale:**
+  - Verification gates now check both **stability** (repeated passes) and **integrity** (the test wasn't weakened to pass).
+  - Pull-the-plug testing now has a comfortable mid-run window and visibly demonstrates skipping finished files across both Scout and Fixer stages.
+  - Known trade-off: `inspectFixDiff` is line-level and file-scoped (if one test in a multi-test file triggers it, every test in that commit is flagged **Needs Review**).
