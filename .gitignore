@@ -10,3 +10,4 @@ __pycache__/
 .deadhour-worktrees/
 state/*.key
 *.key
+state/memory.json*
