@@ -80,11 +80,11 @@ Key architectural and engineering decisions for **DeadHour**.
 - **Status:** Accepted
 - **Context:** Static analysis via SonarQube Cloud (`anusha0x_DeadHour`) surfaced regular-expression backtracking concerns and a low-severity `PATH` lookup warning on invoking `git`.
 - **Decision:**
-  - **Resolved:** Replaced backtracking regexes in `src/agents/fixerAgent.ts` and `src/git-helper.ts` with linear-time string parsing.
-  - **Accepted:** Retained `execFileSync("git", ...)` in `src/git-helper.ts` rather than hardcoding an OS-specific absolute binary path.
+  - **Resolved (regexes):** Replaced backtracking regexes in `src/agents/fixerAgent.ts` and `src/git-helper.ts` with linear-time string parsing.
+  - **Resolved (`PATH` lookup):** Updated `src/git-helper.ts` to resolve `git` from a fixed allowlist of standard, non-user-writable system paths (`C:\Program Files\Git\cmd\git.exe` on Windows; `/usr/bin/git`, `/usr/local/bin/git`, `/opt/homebrew/bin/git` on Unix/macOS/Docker) instead of relying on `PATH`.
 - **Consequences / Rationale:**
   - Eliminating backtracking regexes removes ReDoS risk and improves clarity and predictability on arbitrary LLM output and branch slugs.
-  - Because `execFileSync` passes an argument array with no shell invocation, it already avoids shell-injection risk; keeping `"git"` preserves cross-platform portability across Windows, macOS, and Linux where `git` lives in different directories.
+  - Resolving `git` from fixed absolute paths clears `typescript:S4036` while preserving `execFileSync` argument-array safety (no shell) and cross-platform portability.
 
 ---
 
