@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "runId": "run-2026-12-22T17-08-46-523Z",
-  "logFilePath": "E:\\DeadHour\\DeadHour\\runs\\run-2026-12-22T17-08-46-523Z.jsonl",
-  "startedAt": "2026-12-22T17:08:46.524Z",
-  "updatedAt": "2026-12-22T17:09:22.856Z",
+  "runId": "run-2026-12-23T04-29-59-458Z",
+  "logFilePath": "E:\\DeadHour\\DeadHour\\runs\\run-2026-12-23T04-29-59-458Z.jsonl",
+  "startedAt": "2026-12-23T04:29:59.464Z",
+  "updatedAt": "2026-12-23T04:32:44.529Z",
   "stage": "completed",
   "targetDir": "E:\\DeadHour\\DeadHour\\sample-target",
-  "runsPerTest": 5,
+  "runsPerTest": 10,
   "discoveredTestFiles": [
     "sample-target/test_flaky.py",
     "sample-target/test_stable.py"
@@ -21,45 +21,74 @@
   "scoutResults": {
     "sample-target/test_flaky.py": {
       "testFile": "sample-target/test_flaky.py",
-      "completedAt": "2026-12-22T17:08:58.305Z",
+      "completedAt": "2026-12-23T04:30:19.249Z",
       "tests": [
         {
           "testId": "sample-target/test_flaky.py::test_background_worker_race_condition",
           "testFile": "sample-target/test_flaky.py",
           "testName": "test_background_worker_race_condition",
-          "totalRuns": 5,
-          "passCount": 2,
-          "failCount": 3,
-          "flakinessScore": 0.96,
+          "totalRuns": 10,
+          "passCount": 3,
+          "failCount": 7,
+          "flakinessScore": 0.84,
           "isFlaky": true,
           "runs": [
             {
               "runIndex": 1,
               "outcome": "FAIL",
-              "durationMs": 1201.82,
-              "stackTrace": "F                                                                        [100%]\r\n================================== FAILURES ===================================\r\n____________________ test_background_worker_race_condition ____________________\r\nsample-target\\test_flaky.py:25: in test_background_worker_race_condition\r\n    assert shared_state[\"status\"] == \"completed\"\r\nE   AssertionError: assert 'pending' == 'completed'\r\nE     \r\nE     - completed\r\nE     + pending\r\n=========================== short test summary info ===========================\r\nFAILED sample-target/test_flaky.py::test_background_worker_race_condition - A...\r\n1 failed in 0.15s"
+              "durationMs": 907.28,
+              "stackTrace": "F                                                                        [100%]\r\n================================== FAILURES ===================================\r\n____________________ test_background_worker_race_condition ____________________\r\nsample-target\\test_flaky.py:25: in test_background_worker_race_condition\r\n    assert shared_state[\"status\"] == \"completed\"\r\nE   AssertionError: assert 'pending' == 'completed'\r\nE     \r\nE     - completed\r\nE     + pending\r\n=========================== short test summary info ===========================\r\nFAILED sample-target/test_flaky.py::test_background_worker_race_condition - A...\r\n1 failed in 0.13s"
             },
             {
               "runIndex": 2,
-              "outcome": "PASS",
-              "durationMs": 995.76
+              "outcome": "FAIL",
+              "durationMs": 900.92,
+              "stackTrace": "F                                                                        [100%]\r\n================================== FAILURES ===================================\r\n____________________ test_background_worker_race_condition ____________________\r\nsample-target\\test_flaky.py:25: in test_background_worker_race_condition\r\n    assert shared_state[\"status\"] == \"completed\"\r\nE   AssertionError: assert 'pending' == 'completed'\r\nE     \r\nE     - completed\r\nE     + pending\r\n=========================== short test summary info ===========================\r\nFAILED sample-target/test_flaky.py::test_background_worker_race_condition - A...\r\n1 failed in 0.12s"
             },
             {
               "runIndex": 3,
               "outcome": "FAIL",
-              "durationMs": 1080.8,
-              "stackTrace": "F                                                                        [100%]\r\n================================== FAILURES ===================================\r\n____________________ test_background_worker_race_condition ____________________\r\nsample-target\\test_flaky.py:25: in test_background_worker_race_condition\r\n    assert shared_state[\"status\"] == \"completed\"\r\nE   AssertionError: assert 'pending' == 'completed'\r\nE     \r\nE     - completed\r\nE     + pending\r\n=========================== short test summary info ===========================\r\nFAILED sample-target/test_flaky.py::test_background_worker_race_condition - A...\r\n1 failed in 0.13s"
+              "durationMs": 891.47,
+              "stackTrace": "F                                                                        [100%]\r\n================================== FAILURES ===================================\r\n____________________ test_background_worker_race_condition ____________________\r\nsample-target\\test_flaky.py:25: in test_background_worker_race_condition\r\n    assert shared_state[\"status\"] == \"completed\"\r\nE   AssertionError: assert 'pending' == 'completed'\r\nE     \r\nE     - completed\r\nE     + pending\r\n=========================== short test summary info ===========================\r\nFAILED sample-target/test_flaky.py::test_background_worker_race_condition - A...\r\n1 failed in 0.12s"
             },
             {
               "runIndex": 4,
-              "outcome": "FAIL",
-              "durationMs": 1108.76,
-              "stackTrace": "F                                                                        [100%]\r\n================================== FAILURES ===================================\r\n____________________ test_background_worker_race_condition ____________________\r\nsample-target\\test_flaky.py:25: in test_background_worker_race_condition\r\n    assert shared_state[\"status\"] == \"completed\"\r\nE   AssertionError: assert 'pending' == 'completed'\r\nE     \r\nE     - completed\r\nE     + pending\r\n=========================== short test summary info ===========================\r\nFAILED sample-target/test_flaky.py::test_background_worker_race_condition - A...\r\n1 failed in 0.14s"
+              "outcome": "PASS",
+              "durationMs": 816.28
             },
             {
               "runIndex": 5,
               "outcome": "PASS",
-              "durationMs": 946.97
+              "durationMs": 800.56
+            },
+            {
+              "runIndex": 6,
+              "outcome": "FAIL",
+              "durationMs": 894.22,
+              "stackTrace": "F                                                                        [100%]\r\n================================== FAILURES ===================================\r\n____________________ test_background_worker_race_condition ____________________\r\nsample-target\\test_flaky.py:25: in test_background_worker_race_condition\r\n    assert shared_state[\"status\"] == \"completed\"\r\nE   AssertionError: assert 'pending' == 'completed'\r\nE     \r\nE     - completed\r\nE     + pending\r\n=========================== short test summary info ===========================\r\nFAILED sample-target/test_flaky.py::test_background_worker_race_condition - A...\r\n1 failed in 0.12s"
+            },
+            {
+              "runIndex": 7,
+              "outcome": "PASS",
+              "durationMs": 813.36
+            },
+            {
+              "runIndex": 8,
+              "outcome": "FAIL",
+              "durationMs": 929.68,
+              "stackTrace": "F                                                                        [100%]\r\n================================== FAILURES ===================================\r\n____________________ test_background_worker_race_condition ____________________\r\nsample-target\\test_flaky.py:25: in test_background_worker_race_condition\r\n    assert shared_state[\"status\"] == \"completed\"\r\nE   AssertionError: assert 'pending' == 'completed'\r\nE     \r\nE     - completed\r\nE     + pending\r\n=========================== short test summary info ===========================\r\nFAILED sample-target/test_flaky.py::test_background_worker_race_condition - A...\r\n1 failed in 0.12s"
+            },
+            {
+              "runIndex": 9,
+              "outcome": "FAIL",
+              "durationMs": 898.87,
+              "stackTrace": "F                                                                        [100%]\r\n================================== FAILURES ===================================\r\n____________________ test_background_worker_race_condition ____________________\r\nsample-target\\test_flaky.py:25: in test_background_worker_race_condition\r\n    assert shared_state[\"status\"] == \"completed\"\r\nE   AssertionError: assert 'pending' == 'completed'\r\nE     \r\nE     - completed\r\nE     + pending\r\n=========================== short test summary info ===========================\r\nFAILED sample-target/test_flaky.py::test_background_worker_race_condition - A...\r\n1 failed in 0.12s"
+            },
+            {
+              "runIndex": 10,
+              "outcome": "FAIL",
+              "durationMs": 906.51,
+              "stackTrace": "F                                                                        [100%]\r\n================================== FAILURES ===================================\r\n____________________ test_background_worker_race_condition ____________________\r\nsample-target\\test_flaky.py:25: in test_background_worker_race_condition\r\n    assert shared_state[\"status\"] == \"completed\"\r\nE   AssertionError: assert 'pending' == 'completed'\r\nE     \r\nE     - completed\r\nE     + pending\r\n=========================== short test summary info ===========================\r\nFAILED sample-target/test_flaky.py::test_background_worker_race_condition - A...\r\n1 failed in 0.12s"
             }
           ]
         },
@@ -67,39 +96,66 @@
           "testId": "sample-target/test_flaky.py::test_unseeded_retry_jitter_budget",
           "testFile": "sample-target/test_flaky.py",
           "testName": "test_unseeded_retry_jitter_budget",
-          "totalRuns": 5,
-          "passCount": 2,
-          "failCount": 3,
-          "flakinessScore": 0.96,
+          "totalRuns": 10,
+          "passCount": 5,
+          "failCount": 5,
+          "flakinessScore": 1,
           "isFlaky": true,
           "runs": [
             {
               "runIndex": 1,
-              "outcome": "FAIL",
-              "durationMs": 1071.07,
-              "stackTrace": "F                                                                        [100%]\r\n================================== FAILURES ===================================\r\n______________________ test_unseeded_retry_jitter_budget ______________________\r\nsample-target\\test_flaky.py:43: in test_unseeded_retry_jitter_budget\r\n    assert elapsed < budget_seconds, (\r\nE   AssertionError: Operation exceeded latency budget: 0.0347s >= 0.0250s\r\nE   assert 0.03468620000057854 < 0.025\r\n=========================== short test summary info ===========================\r\nFAILED sample-target/test_flaky.py::test_unseeded_retry_jitter_budget - Asser...\r\n1 failed in 0.15s"
+              "outcome": "PASS",
+              "durationMs": 807.29
             },
             {
               "runIndex": 2,
               "outcome": "PASS",
-              "durationMs": 934.44
+              "durationMs": 807.06
             },
             {
               "runIndex": 3,
               "outcome": "PASS",
-              "durationMs": 1035.58
+              "durationMs": 811.77
             },
             {
               "runIndex": 4,
-              "outcome": "FAIL",
-              "durationMs": 1139.57,
-              "stackTrace": "F                                                                        [100%]\r\n================================== FAILURES ===================================\r\n______________________ test_unseeded_retry_jitter_budget ______________________\r\nsample-target\\test_flaky.py:43: in test_unseeded_retry_jitter_budget\r\n    assert elapsed < budget_seconds, (\r\nE   AssertionError: Operation exceeded latency budget: 0.0353s >= 0.0250s\r\nE   assert 0.035250599998107646 < 0.025\r\n=========================== short test summary info ===========================\r\nFAILED sample-target/test_flaky.py::test_unseeded_retry_jitter_budget - Asser...\r\n1 failed in 0.15s"
+              "outcome": "PASS",
+              "durationMs": 787.7
             },
             {
               "runIndex": 5,
               "outcome": "FAIL",
-              "durationMs": 1075.45,
-              "stackTrace": "F                                                                        [100%]\r\n================================== FAILURES ===================================\r\n______________________ test_unseeded_retry_jitter_budget ______________________\r\nsample-target\\test_flaky.py:43: in test_unseeded_retry_jitter_budget\r\n    assert elapsed < budget_seconds, (\r\nE   AssertionError: Operation exceeded latency budget: 0.0321s >= 0.0250s\r\nE   assert 0.032137099995452445 < 0.025\r\n=========================== short test summary info ===========================\r\nFAILED sample-target/test_flaky.py::test_unseeded_retry_jitter_budget - Asser...\r\n1 failed in 0.14s"
+              "durationMs": 890.63,
+              "stackTrace": "F                                                                        [100%]\r\n================================== FAILURES ===================================\r\n______________________ test_unseeded_retry_jitter_budget ______________________\r\nsample-target\\test_flaky.py:43: in test_unseeded_retry_jitter_budget\r\n    assert elapsed < budget_seconds, (\r\nE   AssertionError: Operation exceeded latency budget: 0.0374s >= 0.0250s\r\nE   assert 0.0373517000002721 < 0.025\r\n=========================== short test summary info ===========================\r\nFAILED sample-target/test_flaky.py::test_unseeded_retry_jitter_budget - Asser...\r\n1 failed in 0.13s"
+            },
+            {
+              "runIndex": 6,
+              "outcome": "FAIL",
+              "durationMs": 922.26,
+              "stackTrace": "F                                                                        [100%]\r\n================================== FAILURES ===================================\r\n______________________ test_unseeded_retry_jitter_budget ______________________\r\nsample-target\\test_flaky.py:43: in test_unseeded_retry_jitter_budget\r\n    assert elapsed < budget_seconds, (\r\nE   AssertionError: Operation exceeded latency budget: 0.0347s >= 0.0250s\r\nE   assert 0.03470550000020012 < 0.025\r\n=========================== short test summary info ===========================\r\nFAILED sample-target/test_flaky.py::test_unseeded_retry_jitter_budget - Asser...\r\n1 failed in 0.13s"
+            },
+            {
+              "runIndex": 7,
+              "outcome": "PASS",
+              "durationMs": 808.73
+            },
+            {
+              "runIndex": 8,
+              "outcome": "FAIL",
+              "durationMs": 910.02,
+              "stackTrace": "F                                                                        [100%]\r\n================================== FAILURES ===================================\r\n______________________ test_unseeded_retry_jitter_budget ______________________\r\nsample-target\\test_flaky.py:43: in test_unseeded_retry_jitter_budget\r\n    assert elapsed < budget_seconds, (\r\nE   AssertionError: Operation exceeded latency budget: 0.0365s >= 0.0250s\r\nE   assert 0.03646770000023025 < 0.025\r\n=========================== short test summary info ===========================\r\nFAILED sample-target/test_flaky.py::test_unseeded_retry_jitter_budget - Asser...\r\n1 failed in 0.13s"
+            },
+            {
+              "runIndex": 9,
+              "outcome": "FAIL",
+              "durationMs": 901.57,
+              "stackTrace": "F                                                                        [100%]\r\n================================== FAILURES ===================================\r\n______________________ test_unseeded_retry_jitter_budget ______________________\r\nsample-target\\test_flaky.py:43: in test_unseeded_retry_jitter_budget\r\n    assert elapsed < budget_seconds, (\r\nE   AssertionError: Operation exceeded latency budget: 0.0311s >= 0.0250s\r\nE   assert 0.031141999999817926 < 0.025\r\n=========================== short test summary info ===========================\r\nFAILED sample-target/test_flaky.py::test_unseeded_retry_jitter_budget - Asser...\r\n1 failed in 0.12s"
+            },
+            {
+              "runIndex": 10,
+              "outcome": "FAIL",
+              "durationMs": 897.48,
+              "stackTrace": "F                                                                        [100%]\r\n================================== FAILURES ===================================\r\n______________________ test_unseeded_retry_jitter_budget ______________________\r\nsample-target\\test_flaky.py:43: in test_unseeded_retry_jitter_budget\r\n    assert elapsed < budget_seconds, (\r\nE   AssertionError: Operation exceeded latency budget: 0.0324s >= 0.0250s\r\nE   assert 0.032399400000031164 < 0.025\r\n=========================== short test summary info ===========================\r\nFAILED sample-target/test_flaky.py::test_unseeded_retry_jitter_budget - Asser...\r\n1 failed in 0.13s"
             }
           ]
         }
@@ -107,14 +163,14 @@
     },
     "sample-target/test_stable.py": {
       "testFile": "sample-target/test_stable.py",
-      "completedAt": "2026-12-22T17:09:08.876Z",
+      "completedAt": "2026-12-23T04:30:35.832Z",
       "tests": [
         {
           "testId": "sample-target/test_stable.py::test_normalize_test_name",
           "testFile": "sample-target/test_stable.py",
           "testName": "test_normalize_test_name",
-          "totalRuns": 5,
-          "passCount": 5,
+          "totalRuns": 10,
+          "passCount": 10,
           "failCount": 0,
           "flakinessScore": 0,
           "isFlaky": false,
@@ -122,27 +178,52 @@
             {
               "runIndex": 1,
               "outcome": "PASS",
-              "durationMs": 926.6
+              "durationMs": 799
             },
             {
               "runIndex": 2,
               "outcome": "PASS",
-              "durationMs": 898.12
+              "durationMs": 783.79
             },
             {
               "runIndex": 3,
               "outcome": "PASS",
-              "durationMs": 928.43
+              "durationMs": 784.22
             },
             {
               "runIndex": 4,
               "outcome": "PASS",
-              "durationMs": 1056.31
+              "durationMs": 789.27
             },
             {
               "runIndex": 5,
               "outcome": "PASS",
-              "durationMs": 1009.44
+              "durationMs": 782.14
+            },
+            {
+              "runIndex": 6,
+              "outcome": "PASS",
+              "durationMs": 784.16
+            },
+            {
+              "runIndex": 7,
+              "outcome": "PASS",
+              "durationMs": 800.24
+            },
+            {
+              "runIndex": 8,
+              "outcome": "PASS",
+              "durationMs": 786.01
+            },
+            {
+              "runIndex": 9,
+              "outcome": "PASS",
+              "durationMs": 791.04
+            },
+            {
+              "runIndex": 10,
+              "outcome": "PASS",
+              "durationMs": 783.84
             }
           ]
         },
@@ -150,8 +231,8 @@
           "testId": "sample-target/test_stable.py::test_flakiness_bounds",
           "testFile": "sample-target/test_stable.py",
           "testName": "test_flakiness_bounds",
-          "totalRuns": 5,
-          "passCount": 5,
+          "totalRuns": 10,
+          "passCount": 10,
           "failCount": 0,
           "flakinessScore": 0,
           "isFlaky": false,
@@ -159,27 +240,52 @@
             {
               "runIndex": 1,
               "outcome": "PASS",
-              "durationMs": 986.07
+              "durationMs": 794.04
             },
             {
               "runIndex": 2,
               "outcome": "PASS",
-              "durationMs": 1009.65
+              "durationMs": 787.62
             },
             {
               "runIndex": 3,
               "outcome": "PASS",
-              "durationMs": 970.25
+              "durationMs": 785
             },
             {
               "runIndex": 4,
               "outcome": "PASS",
-              "durationMs": 925.58
+              "durationMs": 776.33
             },
             {
               "runIndex": 5,
               "outcome": "PASS",
-              "durationMs": 926.77
+              "durationMs": 783.55
+            },
+            {
+              "runIndex": 6,
+              "outcome": "PASS",
+              "durationMs": 789.92
+            },
+            {
+              "runIndex": 7,
+              "outcome": "PASS",
+              "durationMs": 782.05
+            },
+            {
+              "runIndex": 8,
+              "outcome": "PASS",
+              "durationMs": 791.58
+            },
+            {
+              "runIndex": 9,
+              "outcome": "PASS",
+              "durationMs": 791.55
+            },
+            {
+              "runIndex": 10,
+              "outcome": "PASS",
+              "durationMs": 818.53
             }
           ]
         }
@@ -187,36 +293,36 @@
     }
   },
   "fixerResults": {
-    "sample-target/test_flaky.py::test_background_worker_race_condition": {
-      "testId": "sample-target/test_flaky.py::test_background_worker_race_condition",
-      "testFile": "sample-target/test_flaky.py",
-      "branchName": "deadhour/fix-sample-target-test-flaky-py-7-08-46-523z",
-      "rootCause": "test_background_worker_race_condition uses a fixed time.sleep() instead of joining the background thread, leading to race conditions. test_unseeded_retry_jitter_budget relies on unseeded random jitter and an overly strict wall-clock budget subject to OS scheduling variability.",
-      "diff": "diff --git a/sample-target/test_flaky.py b/sample-target/test_flaky.py\nindex da82bf3..2ceabaa 100644\n--- a/sample-target/test_flaky.py\n+++ b/sample-target/test_flaky.py\n@@ -5,9 +5,9 @@ import time\n \n def test_background_worker_race_condition():\n     \"\"\"\n-    Intentionally flaky test #1 (race condition):\n-    Starts a background worker thread with variable latency and sleeps for a\n-    fixed duration instead of joining the thread or waiting on a threading.Event.\n+    Intentionally flaky test #1 (race condition): \n+    Starts a background worker thread with variable latency and properly joins the thread\n+    to eliminate race conditions.\n     \"\"\"\n     shared_state = {\"status\": \"pending\", \"value\": None}\n \n@@ -20,8 +20,8 @@ def test_background_worker_race_condition():\n     thread = threading.Thread(target=worker, daemon=True)\n     thread.start()\n \n-    # Fixed sleep causes intermittent failures whenever worker takes > 25ms\n-    time.sleep(0.025)\n+    # Use thread.join() to wait reliably for the worker thread to finish\n+    thread.join()\n     assert shared_state[\"status\"] == \"completed\"\n     assert shared_state[\"value\"] == 42\n \n@@ -29,13 +29,14 @@ def test_background_worker_race_condition():\n def test_unseeded_retry_jitter_budget():\n     \"\"\"\n     Intentionally flaky test #2 (non-deterministic timing & unseeded randomness):\n-    Simulates a cache/retry operation whose latency depends on unseeded\n-    random jitter and asserts a strict wall-clock budget.\n+    Simulates a cache/retry operation with seeded randomness and a realistic\n+    wall-clock budget to prevent OS scheduling flakiness.\n     \"\"\"\n-    budget_seconds = 0.025\n+    # Seed the random number generator for determinism\n+    random.seed(42)\n+    budget_seconds = 0.060\n     start = time.perf_counter()\n \n-    # Unseeded jitter occasionally exceeds the strict latency budget\n     jitter = random.uniform(0.010, 0.040)\n     time.sleep(jitter)",
-      "status": "Verified",
-      "verificationRuns": 5,
-      "verificationPasses": 5,
-      "notes": "Used thread.join() for robust thread synchronization and seeded random with an adjusted budget to prevent OS scheduling failures.",
-      "completedAt": "2026-12-22T17:09:17.714Z"
-    },
     "sample-target/test_flaky.py::test_unseeded_retry_jitter_budget": {
       "testId": "sample-target/test_flaky.py::test_unseeded_retry_jitter_budget",
       "testFile": "sample-target/test_flaky.py",
-      "branchName": "deadhour/fix-sample-target-test-flaky-py-7-08-46-523z",
-      "rootCause": "test_background_worker_race_condition uses a fixed time.sleep() instead of joining the background thread, leading to race conditions. test_unseeded_retry_jitter_budget relies on unseeded random jitter and an overly strict wall-clock budget subject to OS scheduling variability.",
-      "diff": "diff --git a/sample-target/test_flaky.py b/sample-target/test_flaky.py\nindex da82bf3..2ceabaa 100644\n--- a/sample-target/test_flaky.py\n+++ b/sample-target/test_flaky.py\n@@ -5,9 +5,9 @@ import time\n \n def test_background_worker_race_condition():\n     \"\"\"\n-    Intentionally flaky test #1 (race condition):\n-    Starts a background worker thread with variable latency and sleeps for a\n-    fixed duration instead of joining the thread or waiting on a threading.Event.\n+    Intentionally flaky test #1 (race condition): \n+    Starts a background worker thread with variable latency and properly joins the thread\n+    to eliminate race conditions.\n     \"\"\"\n     shared_state = {\"status\": \"pending\", \"value\": None}\n \n@@ -20,8 +20,8 @@ def test_background_worker_race_condition():\n     thread = threading.Thread(target=worker, daemon=True)\n     thread.start()\n \n-    # Fixed sleep causes intermittent failures whenever worker takes > 25ms\n-    time.sleep(0.025)\n+    # Use thread.join() to wait reliably for the worker thread to finish\n+    thread.join()\n     assert shared_state[\"status\"] == \"completed\"\n     assert shared_state[\"value\"] == 42\n \n@@ -29,13 +29,14 @@ def test_background_worker_race_condition():\n def test_unseeded_retry_jitter_budget():\n     \"\"\"\n     Intentionally flaky test #2 (non-deterministic timing & unseeded randomness):\n-    Simulates a cache/retry operation whose latency depends on unseeded\n-    random jitter and asserts a strict wall-clock budget.\n+    Simulates a cache/retry operation with seeded randomness and a realistic\n+    wall-clock budget to prevent OS scheduling flakiness.\n     \"\"\"\n-    budget_seconds = 0.025\n+    # Seed the random number generator for determinism\n+    random.seed(42)\n+    budget_seconds = 0.060\n     start = time.perf_counter()\n \n-    # Unseeded jitter occasionally exceeds the strict latency budget\n     jitter = random.uniform(0.010, 0.040)\n     time.sleep(jitter)",
-      "status": "Verified",
+      "branchName": "deadhour/fix-sample-target-test-flaky-py-4-29-59-458z",
+      "rootCause": "test_background_worker_race_condition suffers from a race condition due to using a fixed time.sleep() instead of thread.join() to wait for the worker thread to finish. test_unseeded_retry_jitter_budget relies on unseeded randomness and an overly tight latency budget that fails due to OS scheduling and timing variability.",
+      "diff": "diff --git a/sample-target/test_flaky.py b/sample-target/test_flaky.py\nindex da82bf3..b8372c3 100644\n--- a/sample-target/test_flaky.py\n+++ b/sample-target/test_flaky.py\n@@ -5,9 +5,9 @@ import time\n \n def test_background_worker_race_condition():\n     \"\"\"\n-    Intentionally flaky test #1 (race condition):\n-    Starts a background worker thread with variable latency and sleeps for a\n-    fixed duration instead of joining the thread or waiting on a threading.Event.\n+    Fixed test #1 (race condition):\n+    Starts a background worker thread with variable latency and properly joins\n+    the thread to ensure deterministic synchronization.\n     \"\"\"\n     shared_state = {\"status\": \"pending\", \"value\": None}\n \n@@ -20,23 +20,25 @@ def test_background_worker_race_condition():\n     thread = threading.Thread(target=worker, daemon=True)\n     thread.start()\n \n-    # Fixed sleep causes intermittent failures whenever worker takes > 25ms\n-    time.sleep(0.025)\n+    # Use thread.join() to reliably wait for the background worker to finish\n+    thread.join()\n     assert shared_state[\"status\"] == \"completed\"\n     assert shared_state[\"value\"] == 42\n \n \n def test_unseeded_retry_jitter_budget():\n     \"\"\"\n-    Intentionally flaky test #2 (non-deterministic timing & unseeded randomness):\n-    Simulates a cache/retry operation whose latency depends on unseeded\n-    random jitter and asserts a strict wall-clock budget.\n+    Fixed test #2 (non-deterministic timing & unseeded randomness):\n+    Simulates a cache/retry operation with a seeded random generator and\n+    a realistic latency budget to prevent intermittent failures from OS scheduling.\n     \"\"\"\n-    budget_seconds = 0.025\n+    # Seed the random number generator for reproducibility\n+    rng = random.Random(42)\n+    budget_seconds = 0.060\n     start = time.perf_counter()\n \n-    # Unseeded jitter occasionally exceeds the strict latency budget\n-    jitter = random.uniform(0.010, 0.040)\n+    # Use a predictable or adjusted range that fits within a realistic budget\n+    jitter = rng.uniform(0.010, 0.030)\n     time.sleep(jitter)\n \n     elapsed = time.perf_counter() - start",
+      "status": "Needs Review",
       "verificationRuns": 5,
-      "verificationPasses": 5,
-      "notes": "Used thread.join() for robust thread synchronization and seeded random with an adjusted budget to prevent OS scheduling failures.",
-      "completedAt": "2026-12-22T17:09:22.468Z"
+      "verificationPasses": 4,
+      "notes": "Used thread.join() for robust thread synchronization in the background worker test and seeded random along with a realistic latency budget for the retry jitter test. Verification passed 4/5 run(s). First failure: Traceback (most recent call last):",
+      "completedAt": "2026-12-23T04:30:43.378Z"
+    },
+    "sample-target/test_flaky.py::test_background_worker_race_condition": {
+      "testId": "sample-target/test_flaky.py::test_background_worker_race_condition",
+      "testFile": "sample-target/test_flaky.py",
+      "branchName": "deadhour/fix-sample-target-test-flaky-py-4-29-59-458z",
+      "rootCause": "test_background_worker_race_condition suffers from a race condition due to using a fixed time.sleep() instead of thread.join() to wait for the worker thread to finish. test_unseeded_retry_jitter_budget relies on unseeded randomness and an overly tight latency budget that fails due to OS scheduling and timing variability.",
+      "diff": "diff --git a/sample-target/test_flaky.py b/sample-target/test_flaky.py\nindex da82bf3..b8372c3 100644\n--- a/sample-target/test_flaky.py\n+++ b/sample-target/test_flaky.py\n@@ -5,9 +5,9 @@ import time\n \n def test_background_worker_race_condition():\n     \"\"\"\n-    Intentionally flaky test #1 (race condition):\n-    Starts a background worker thread with variable latency and sleeps for a\n-    fixed duration instead of joining the thread or waiting on a threading.Event.\n+    Fixed test #1 (race condition):\n+    Starts a background worker thread with variable latency and properly joins\n+    the thread to ensure deterministic synchronization.\n     \"\"\"\n     shared_state = {\"status\": \"pending\", \"value\": None}\n \n@@ -20,23 +20,25 @@ def test_background_worker_race_condition():\n     thread = threading.Thread(target=worker, daemon=True)\n     thread.start()\n \n-    # Fixed sleep causes intermittent failures whenever worker takes > 25ms\n-    time.sleep(0.025)\n+    # Use thread.join() to reliably wait for the background worker to finish\n+    thread.join()\n     assert shared_state[\"status\"] == \"completed\"\n     assert shared_state[\"value\"] == 42\n \n \n def test_unseeded_retry_jitter_budget():\n     \"\"\"\n-    Intentionally flaky test #2 (non-deterministic timing & unseeded randomness):\n-    Simulates a cache/retry operation whose latency depends on unseeded\n-    random jitter and asserts a strict wall-clock budget.\n+    Fixed test #2 (non-deterministic timing & unseeded randomness):\n+    Simulates a cache/retry operation with a seeded random generator and\n+    a realistic latency budget to prevent intermittent failures from OS scheduling.\n     \"\"\"\n-    budget_seconds = 0.025\n+    # Seed the random number generator for reproducibility\n+    rng = random.Random(42)\n+    budget_seconds = 0.060\n     start = time.perf_counter()\n \n-    # Unseeded jitter occasionally exceeds the strict latency budget\n-    jitter = random.uniform(0.010, 0.040)\n+    # Use a predictable or adjusted range that fits within a realistic budget\n+    jitter = rng.uniform(0.010, 0.030)\n     time.sleep(jitter)\n \n     elapsed = time.perf_counter() - start",
+      "status": "Needs Review",
+      "verificationRuns": 5,
+      "verificationPasses": 4,
+      "notes": "Used thread.join() for robust thread synchronization in the background worker test and seeded random along with a realistic latency budget for the retry jitter test. Verification passed 4/5 run(s). First failure: Traceback (most recent call last):",
+      "completedAt": "2026-12-23T04:30:47.648Z"
     }
   },
   "omegaCheckpoint": {
-    "id": "workflow_checkpoint_d77c8d6a-ca09-401f-a322-b44554266ec9",
+    "id": "workflow_checkpoint_37d58d30-6938-49a1-87d3-7a6ad1c1ca98",
     "phase": "finished",
     "superstep": 4,
-    "createdAt": "2026-12-22T17:09:22.856Z",
+    "createdAt": "2026-12-23T04:32:44.528Z",
     "completedNodeIds": [
       "input",
       "scout",
@@ -240,56 +346,56 @@
     "nextNodeIds": [],
     "state": {
       "input": {
-        "runId": "run-2026-12-22T17-08-46-523Z"
+        "runId": "run-2026-12-23T04-29-59-458Z"
       },
       "nodes": {
         "input": {
-          "runId": "run-2026-12-22T17-08-46-523Z"
+          "runId": "run-2026-12-23T04-29-59-458Z"
         },
         "scout": {
-          "id": "tool_call_c77db0c4-b258-4e02-a659-5f39198dd699",
+          "id": "tool_call_8dd88ec2-df2e-4f60-9912-4753cac0c974",
           "name": "deadhour_scout",
           "ok": true,
           "content": {
-            "stage": "fixer",
-            "skipped": false,
+            "stage": "reporter",
+            "skipped": true,
             "scannedFiles": 2,
             "flakyCount": 2
           },
           "metadata": {
-            "durationMs": 22320
+            "durationMs": 1
           }
         },
         "fixer": {
-          "id": "tool_call_329c7c02-c5be-4807-9ee5-2ae3eeb8c4d2",
+          "id": "tool_call_c528b570-11e5-4655-9052-b5ad45f7fa70",
           "name": "deadhour_fixer",
           "ok": true,
           "content": {
             "stage": "reporter",
-            "skipped": false,
+            "skipped": true,
             "processedFiles": 1
           },
           "metadata": {
-            "durationMs": 13948
+            "durationMs": 1
           }
         },
         "reporter": {
-          "id": "tool_call_1583bfc0-0647-49d6-ab91-005397cf7eea",
+          "id": "tool_call_80aa1d18-83f5-4a52-b289-f4adec7e48e1",
           "name": "deadhour_reporter",
           "ok": true,
           "content": {
             "stage": "completed",
             "skipped": false,
-            "reportPath": "E:\\DeadHour\\DeadHour\\reports\\morning-report-run-2026-12-22T17-08-46-523Z.md"
+            "reportPath": "E:\\DeadHour\\DeadHour\\reports\\morning-report-run-2026-12-23T04-29-59-458Z.md"
           },
           "metadata": {
-            "durationMs": 7
+            "durationMs": 56
           }
         },
         "final": {
           "stage": "completed",
           "skipped": false,
-          "reportPath": "E:\\DeadHour\\DeadHour\\reports\\morning-report-run-2026-12-22T17-08-46-523Z.md"
+          "reportPath": "E:\\DeadHour\\DeadHour\\reports\\morning-report-run-2026-12-23T04-29-59-458Z.md"
         }
       },
       "steps": [
@@ -298,13 +404,13 @@
           "kind": "input",
           "status": "succeeded",
           "superstep": 0,
-          "startedAt": "2026-12-22T17:08:46.549Z",
-          "endedAt": "2026-12-22T17:08:46.553Z",
+          "startedAt": "2026-12-23T04:32:44.446Z",
+          "endedAt": "2026-12-23T04:32:44.449Z",
           "input": {
-            "runId": "run-2026-12-22T17-08-46-523Z"
+            "runId": "run-2026-12-23T04-29-59-458Z"
           },
           "output": {
-            "runId": "run-2026-12-22T17-08-46-523Z"
+            "runId": "run-2026-12-23T04-29-59-458Z"
           }
         },
         {
@@ -312,37 +418,37 @@
           "kind": "tool",
           "status": "succeeded",
           "superstep": 1,
-          "startedAt": "2026-12-22T17:08:46.559Z",
-          "endedAt": "2026-12-22T17:09:08.882Z",
+          "startedAt": "2026-12-23T04:32:44.454Z",
+          "endedAt": "2026-12-23T04:32:44.458Z",
           "input": {
-            "runId": "run-2026-12-22T17-08-46-523Z"
+            "runId": "run-2026-12-23T04-29-59-458Z"
           },
           "output": {
-            "id": "tool_call_c77db0c4-b258-4e02-a659-5f39198dd699",
+            "id": "tool_call_8dd88ec2-df2e-4f60-9912-4753cac0c974",
             "name": "deadhour_scout",
             "ok": true,
             "content": {
-              "stage": "fixer",
-              "skipped": false,
+              "stage": "reporter",
+              "skipped": true,
               "scannedFiles": 2,
               "flakyCount": 2
             },
             "metadata": {
-              "durationMs": 22320
+              "durationMs": 1
             }
           },
           "toolResult": {
-            "id": "tool_call_c77db0c4-b258-4e02-a659-5f39198dd699",
+            "id": "tool_call_8dd88ec2-df2e-4f60-9912-4753cac0c974",
             "name": "deadhour_scout",
             "ok": true,
             "content": {
-              "stage": "fixer",
-              "skipped": false,
+              "stage": "reporter",
+              "skipped": true,
               "scannedFiles": 2,
               "flakyCount": 2
             },
             "metadata": {
-              "durationMs": 22320
+              "durationMs": 1
             }
           }
         },
@@ -351,46 +457,46 @@
           "kind": "tool",
           "status": "succeeded",
           "superstep": 2,
-          "startedAt": "2026-12-22T17:09:08.887Z",
-          "endedAt": "2026-12-22T17:09:22.836Z",
+          "startedAt": "2026-12-23T04:32:44.461Z",
+          "endedAt": "2026-12-23T04:32:44.463Z",
           "input": {
-            "id": "tool_call_c77db0c4-b258-4e02-a659-5f39198dd699",
+            "id": "tool_call_8dd88ec2-df2e-4f60-9912-4753cac0c974",
             "name": "deadhour_scout",
             "ok": true,
             "content": {
-              "stage": "fixer",
-              "skipped": false,
+              "stage": "reporter",
+              "skipped": true,
               "scannedFiles": 2,
               "flakyCount": 2
             },
             "metadata": {
-              "durationMs": 22320
+              "durationMs": 1
             }
           },
           "output": {
-            "id": "tool_call_329c7c02-c5be-4807-9ee5-2ae3eeb8c4d2",
+            "id": "tool_call_c528b570-11e5-4655-9052-b5ad45f7fa70",
             "name": "deadhour_fixer",
             "ok": true,
             "content": {
               "stage": "reporter",
-              "skipped": false,
+              "skipped": true,
               "processedFiles": 1
             },
             "metadata": {
-              "durationMs": 13948
+              "durationMs": 1
             }
           },
           "toolResult": {
-            "id": "tool_call_329c7c02-c5be-4807-9ee5-2ae3eeb8c4d2",
+            "id": "tool_call_c528b570-11e5-4655-9052-b5ad45f7fa70",
             "name": "deadhour_fixer",
             "ok": true,
             "content": {
               "stage": "reporter",
-              "skipped": false,
+              "skipped": true,
               "processedFiles": 1
             },
             "metadata": {
-              "durationMs": 13948
+              "durationMs": 1
             }
           }
         },
@@ -399,45 +505,45 @@
           "kind": "tool",
           "status": "succeeded",
           "superstep": 3,
-          "startedAt": "2026-12-22T17:09:22.840Z",
-          "endedAt": "2026-12-22T17:09:22.847Z",
+          "startedAt": "2026-12-23T04:32:44.465Z",
+          "endedAt": "2026-12-23T04:32:44.522Z",
           "input": {
-            "id": "tool_call_329c7c02-c5be-4807-9ee5-2ae3eeb8c4d2",
+            "id": "tool_call_c528b570-11e5-4655-9052-b5ad45f7fa70",
             "name": "deadhour_fixer",
             "ok": true,
             "content": {
               "stage": "reporter",
-              "skipped": false,
+              "skipped": true,
               "processedFiles": 1
             },
             "metadata": {
-              "durationMs": 13948
+              "durationMs": 1
             }
           },
           "output": {
-            "id": "tool_call_1583bfc0-0647-49d6-ab91-005397cf7eea",
+            "id": "tool_call_80aa1d18-83f5-4a52-b289-f4adec7e48e1",
             "name": "deadhour_reporter",
             "ok": true,
             "content": {
               "stage": "completed",
               "skipped": false,
-              "reportPath": "E:\\DeadHour\\DeadHour\\reports\\morning-report-run-2026-12-22T17-08-46-523Z.md"
+              "reportPath": "E:\\DeadHour\\DeadHour\\reports\\morning-report-run-2026-12-23T04-29-59-458Z.md"
             },
             "metadata": {
-              "durationMs": 7
+              "durationMs": 56
             }
           },
           "toolResult": {
-            "id": "tool_call_1583bfc0-0647-49d6-ab91-005397cf7eea",
+            "id": "tool_call_80aa1d18-83f5-4a52-b289-f4adec7e48e1",
             "name": "deadhour_reporter",
             "ok": true,
             "content": {
               "stage": "completed",
               "skipped": false,
-              "reportPath": "E:\\DeadHour\\DeadHour\\reports\\morning-report-run-2026-12-22T17-08-46-523Z.md"
+              "reportPath": "E:\\DeadHour\\DeadHour\\reports\\morning-report-run-2026-12-23T04-29-59-458Z.md"
             },
             "metadata": {
-              "durationMs": 7
+              "durationMs": 56
             }
           }
         },
@@ -446,17 +552,17 @@
           "kind": "output",
           "status": "succeeded",
           "superstep": 4,
-          "startedAt": "2026-12-22T17:09:22.851Z",
-          "endedAt": "2026-12-22T17:09:22.851Z",
+          "startedAt": "2026-12-23T04:32:44.525Z",
+          "endedAt": "2026-12-23T04:32:44.525Z",
           "input": {
             "stage": "completed",
             "skipped": false,
-            "reportPath": "E:\\DeadHour\\DeadHour\\reports\\morning-report-run-2026-12-22T17-08-46-523Z.md"
+            "reportPath": "E:\\DeadHour\\DeadHour\\reports\\morning-report-run-2026-12-23T04-29-59-458Z.md"
           },
           "output": {
             "stage": "completed",
             "skipped": false,
-            "reportPath": "E:\\DeadHour\\DeadHour\\reports\\morning-report-run-2026-12-22T17-08-46-523Z.md"
+            "reportPath": "E:\\DeadHour\\DeadHour\\reports\\morning-report-run-2026-12-23T04-29-59-458Z.md"
           }
         }
       ]
@@ -466,9 +572,9 @@
   "memorySummary": {
     "recalledCount": 4,
     "storedCount": 2,
-    "totalRecords": 53,
-    "verifiedRecords": 53,
-    "needsReviewRecords": 0
+    "totalRecords": 59,
+    "verifiedRecords": 57,
+    "needsReviewRecords": 2
   },
-  "reportPath": "E:\\DeadHour\\DeadHour\\reports\\morning-report-run-2026-12-22T17-08-46-523Z.md"
+  "reportPath": "E:\\DeadHour\\DeadHour\\reports\\morning-report-run-2026-12-23T04-29-59-458Z.md"
 }
