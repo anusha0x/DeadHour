@@ -16,6 +16,6 @@
 
 ## Links
 
-- [Soak log (runs/soak-6h.log)](../runs/soak-6h.log)
+- [Soak log (reports/soak-6h-evidence.txt)](./soak-6h-evidence.txt)
 - [Checkpoint (state/checkpoint.json)](../state/checkpoint.json)
-- [Newest morning report (morning-report-run-2026-12-22T17-12-41-772Z.md)](./morning-report-run-2026-12-22T17-12-41-772Z.md)
+- [Newest morning report (morning-report-run-2026-12-23T07-07-31-431Z.md)](./morning-report-run-2026-12-23T07-07-31-431Z.md)

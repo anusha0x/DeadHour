@@ -387,13 +387,18 @@ function buildBriefing(parsed, logPath, outputPath, checkpointPath, latestReport
     lines.push(...anomalies);
   }
 
+  const evidenceLogPath = path.join(REPORTS_DIR, "soak-6h-evidence.txt");
+  const soakLogLine = fs.existsSync(evidenceLogPath)
+    ? `- [Soak log (${toDisplayPath(evidenceLogPath)})](${toSafeRelativeLink(outputPath, evidenceLogPath)})`
+    : `- Soak log: \`${toDisplayPath(logPath)}\` *(local log, excluded by \`*.log\` in \`.gitignore\`)*`;
+
   lines.push(
     "",
     "> For root-cause analysis, fix diffs, and verification status, see the latest live **Morning Report** linked below.",
     "",
     "## Links",
     "",
-    `- [Soak log (${toDisplayPath(logPath)})](${toSafeRelativeLink(outputPath, logPath)})`
+    soakLogLine
   );
   if (checkpointPath && fs.existsSync(checkpointPath)) {
     lines.push(
