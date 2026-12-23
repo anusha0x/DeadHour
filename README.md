@@ -1,28 +1,83 @@
 # DeadHour
 
-**DeadHour** is an overnight **Flaky Test Hunter & Stabilizer** built with TypeScript, Node.js, and the full Omega stack (`@future-agi/omega-core`, `@future-agi/omega-sdk`, and `@future-agi/omega-memory`). It hunts non-deterministic pytest tests, proposes minimal stabilization fixes using Gemini on isolated git branches, remembers past flaky patterns across runs, verifies those fixes with repeated test runs, and leaves a **Morning Report** ready for review.
+Your tests fail at random. DeadHour investigates and leaves you a fix to review in the morning.
+
+Built with TypeScript, Node.js, and `@future-agi/omega-core`, `@future-agi/omega-sdk`, and `@future-agi/omega-memory`.
 
 ---
 
-## 1. Overview
+## A Fix That Passed 5/5 and Was Still Not Trusted
 
-DeadHour runs a three-agent sequential workflow orchestrated through `@future-agi/omega-core`'s `defineWorkflow` and `AgentWorkflowRunner` (`src/index.ts`, modeled after Omega Cookbook 39):
+On a live Docker run against `sample-target/test_flaky.py`, Gemini fixed the race condition with `threading.Event` and seeded the RNG with `random.seed(42)`. Every verification run passed **5/5** — yet Gemini also raised `budget_seconds` from `0.025` to `0.050`.
+
+DeadHour's diff guard caught the threshold change and refused to mark the run **Verified**, downgrading both tests in the file to **Needs Review** with the reason:
+
+> `Changed numeric threshold: budget_seconds (0.025 -> 0.050)`
+
+| Run | Morning Report | Fix Branch | Result |
+| --- | --- | --- | --- |
+| **Before diff guard** (`gemini:gemini-3.1-flash-lite`) | [`morning-report-run-2026-12-22T17-12-41-772Z.md`](./reports/morning-report-run-2026-12-22T17-12-41-772Z.md) | [`deadhour/fix-sample-target-test-flaky-py-7-12-41-772z`](https://github.com/anusha0x/DeadHour/tree/deadhour/fix-sample-target-test-flaky-py-7-12-41-772z) (`125af2e`) | Marked **Verified** (`5/5`) despite raising `budget_seconds` (`0.025 -> 0.050`) and shortening worker sleep |
+| **After diff guard** (`gemini:gemini-3.1-flash-lite`) | [`morning-report-run-2026-12-23T07-07-31-431Z.md`](./reports/morning-report-run-2026-12-23T07-07-31-431Z.md) | [`deadhour/fix-sample-target-test-flaky-py-7-07-31-431z`](https://github.com/anusha0x/DeadHour/tree/deadhour/fix-sample-target-test-flaky-py-7-07-31-431z) (`1e0e324`) | Passed `5/5`, flagged **Needs Review** for `budget_seconds (0.025 -> 0.050)` |
+
+---
+
+## How It Works
+
+DeadHour runs a three-agent sequential workflow (`Scout -> Fixer -> Reporter`) orchestrated by `@future-agi/omega-core`'s `defineWorkflow` and `AgentWorkflowRunner` (`src/index.ts`), with a deterministic **diff guard** (`inspectFixDiff` in `src/agents/fixerAgent.ts`) gating verification before anything can be marked **Verified**:
 
 ```mermaid
 flowchart LR
-    S["Scout Agent\n(repeated pytest runs\n+ flakiness scores)"] --> F["Fixer Agent\n(Omega Memory recall\n+ Gemini via omega-sdk\n+ isolated branch + verify)"] --> R["Reporter Agent\n(Markdown Morning\nReport in reports/)"]
-    S -.-> C[("state/checkpoint.json\n(+ omegaCheckpoint)")]
-    F -.-> C
-    R -.-> C
-    F <--> M[("state/memory.json\n(Omega FileMemoryStore)")]
-    R -.-> M
+    S["Scout\n(repeated pytest\n+ flakiness score)"] --> F["Fixer\n(Omega Memory + Gemini\n+ isolated branch + re-run)"] --> G{"Diff Guard\n(inspectFixDiff)"}
+    G -->|clean & all pass| V["Verified"]
+    G -->|flagged or fail| N["Needs Review"]
+    V --> R["Reporter\n(Morning Report)"]
+    N --> R
 ```
 
-| Agent | File | Responsibility |
-| --- | --- | --- |
-| **Scout** | `src/agents/scoutAgent.ts` | Discovers pytest files, runs each test repeatedly (`DEADHOUR_RUNS_PER_TEST`), calculates a normalized flakiness score in `[0, 1]` using `4 × pass × fail / total²`, and checkpoints atomically after each file. Supports clean per-file `SIGINT` pausing. |
-| **Fixer** | `src/agents/fixerAgent.ts` | Groups flaky tests by file, **recalls prior flaky episodes from Omega Memory**, sends source, stack traces, and historical context to Gemini via `@future-agi/omega-sdk`'s `runAgent` (with transient-error retry for dropped streams), creates an isolated git branch and temporary worktree off `DEADHOUR_BASE_BRANCH`, commits the proposed fix, re-runs each affected test (`DEADHOUR_VERIFY_RUNS`), marks it **Verified** or **Needs Review** (or **Skipped** in dry-run mode), stores the outcome back into **Omega Memory**, and cleans up the temporary worktree while preserving the branch. |
-| **Reporter** | `src/agents/reporterAgent.ts` | Writes a Markdown Morning Report (`reports/morning-report-<runId>.md`) summarizing scanned files, **Cross-Run Memory stats**, flakiness scores, fix statuses, isolated branch names, proposed diffs, and a morning review checklist. Marks the checkpoint stage as `completed`. |
+- **Scout** (`src/agents/scoutAgent.ts`) — runs each pytest test repeatedly (`DEADHOUR_RUNS_PER_TEST`), computes flakiness score `4 × pass × fail / total²`, and checkpoints atomically after each file.
+- **Fixer** (`src/agents/fixerAgent.ts`) — recalls prior episodes from Omega Memory, asks Gemini via `@future-agi/omega-sdk` for a minimal fix on an isolated `deadhour/fix-*` worktree branch, re-runs affected tests (`DEADHOUR_VERIFY_RUNS`), and stores outcomes back to Omega Memory.
+- **Diff Guard** (`inspectFixDiff` in `src/agents/fixerAgent.ts`) — inspects the generated unified diff for changed/removed assertions, changed numeric thresholds, added/changed `time.sleep` calls, changed/removed `random.*` range calls, or added skip/xfail/flaky/retry markers. Any hit forces **Needs Review** with the reason even if all verification runs pass.
+- **Reporter** (`src/agents/reporterAgent.ts`) — writes `reports/morning-report-<runId>.md` with flakiness scores, statuses, review reasons, branch names, diffs, and a review checklist.
+
+---
+
+## Quick Start
+
+Copy `.env.example` to `.env` and add your `GEMINI_API_KEY`. The `Dockerfile` excludes `.env` and `.git` from the image and runs as non-root `USER node`, so pass `--env-file .env` and mount `.git`, `runs/`, `reports/`, and `state/` at runtime:
+
+```bash
+# Build the image
+docker build -t deadhour .
+
+# Live run on an isolated deadhour/fix-* branch (passes safe.directory only inside the container)
+docker run --rm \
+  --env-file .env \
+  -e GIT_CONFIG_COUNT=1 \
+  -e GIT_CONFIG_KEY_0=safe.directory \
+  -e GIT_CONFIG_VALUE_0=/app \
+  -v "${PWD}/runs:/app/runs" \
+  -v "${PWD}/reports:/app/reports" \
+  -v "${PWD}/state:/app/state" \
+  -v "${PWD}/.git:/app/.git" \
+  deadhour node src/index.ts --fresh --model gemini:gemini-3.1-flash-lite
+```
+
+*(On Windows PowerShell, use backticks `` ` `` for line continuation or run it on one line. For a safe dry run without creating branches or calling Gemini, run `docker run --rm deadhour`.)*
+
+---
+
+## Evidence
+
+- **6-hour dry-run soak test:** **65/65 cycles passed** (`0` failed), **8m 4s** (`484s`) of active compute (`min 5s`, `median 6s`, `max 24s`), with one **32m 45s** schedule gap between Cycles 64 and 65 (likely host sleep/pause) and duration outliers on Cycles 22, 25, and 38.
+- **Summary & raw log:** [`reports/SOAK_SUMMARY.md`](./reports/SOAK_SUMMARY.md) (links to [`reports/soak-6h-evidence.txt`](./reports/soak-6h-evidence.txt), [`state/checkpoint.json`](./state/checkpoint.json), and [`reports/morning-report-run-2026-12-23T07-07-31-431Z.md`](./reports/morning-report-run-2026-12-23T07-07-31-431Z.md)).
+
+---
+
+## Limitations
+
+- **The diff guard is a pattern check:** it catches common shortcuts (assertions, numeric thresholds, sleep durations, random ranges, skip/xfail/flaky/retry markers) via simple line-level parsing, not semantic AST analysis.
+- **It judges the whole file diff:** if one test in a multi-test file triggers the guard, every flaky test fixed in that same file commit is marked **Needs Review** (as seen in `run-2026-12-23T07-07-31-431Z`, where both tests shared `budget_seconds (0.025 -> 0.050)`).
+- **It can miss unusual shortcuts:** indirect threshold changes, helper-function indirection, or clever rewrites that bypass the line patterns still require human review of the Morning Report diff.
 
 ---
 
