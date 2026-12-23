@@ -14,6 +14,7 @@ export interface DeadHourConfig {
   baseBranch: string;
   dryRun: boolean;
   geminiApiKey?: string;
+  discordWebhookUrl?: string;
 }
 
 function stripQuotes(value: string): string {
@@ -76,6 +77,8 @@ export function resolveConfig(
     overrides.geminiApiKey ??
     process.env.GEMINI_API_KEY ??
     process.env.GOOGLE_API_KEY;
+  const discordWebhookUrl =
+    overrides.discordWebhookUrl ?? process.env.DEADHOUR_DISCORD_WEBHOOK_URL;
 
   return {
     targetDir: path.resolve(
@@ -121,5 +124,6 @@ export function resolveConfig(
       overrides.baseBranch ?? process.env.DEADHOUR_BASE_BRANCH ?? "main",
     dryRun: overrides.dryRun ?? process.env.DEADHOUR_DRY_RUN === "true",
     ...(geminiApiKey ? { geminiApiKey } : {}),
+    ...(discordWebhookUrl ? { discordWebhookUrl } : {}),
   };
 }

@@ -167,6 +167,7 @@ All variables are read by `src/config.ts` (automatically loaded from `.env` if p
 | `DEADHOUR_PYTHON_BIN` | `python` | Python executable used to invoke `-m pytest`. |
 | `DEADHOUR_BASE_BRANCH` | `main` | Base branch that isolated fix branches are created from (falls back to `HEAD` if missing). |
 | `DEADHOUR_DRY_RUN` | `false` | When `true`, skips creating git branches and applying fixes (marks flaky tests as `Skipped`). |
+| `DEADHOUR_DISCORD_WEBHOOK_URL` | *(optional)* | Discord webhook URL to deliver a formatted Morning Report embed (with Diff Guard reasons & `diff` preview) plus the `.md` attachment. |
 
 See [`.env.example`](./.env.example) for a ready-to-copy template.
 

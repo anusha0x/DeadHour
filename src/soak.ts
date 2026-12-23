@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { resolveConfig } from "./config.ts";
+import { sendShiftReportToDiscord } from "./notifier.ts";
 import { generateShiftReport } from "./shift-report.ts";
 
 function parsePositiveIntEnv(name: string, fallback: number): number {
@@ -183,7 +184,7 @@ async function main(): Promise<void> {
   }
 
   if (cycle > 0) {
-    const { reportPath } = await generateShiftReport({
+    const { reportPath, markdown } = await generateShiftReport({
       shiftId,
       startedAt: shiftStartedAt,
       endedAt,
@@ -198,6 +199,33 @@ async function main(): Promise<void> {
       dryRun,
     });
     appendLog(logFile, `[${endedAt}] [DeadHour] Consolidated Morning Shift Report: ${reportPath}`);
+
+    if (config.discordWebhookUrl) {
+      try {
+        const notify = await sendShiftReportToDiscord({
+          webhookUrl: config.discordWebhookUrl,
+          shiftId,
+          startedAt: shiftStartedAt,
+          endedAt,
+          cycles: cycle,
+          passed,
+          failed,
+          resumed,
+          dryRun,
+          reportPath,
+          markdown,
+        });
+        appendLog(
+          logFile,
+          notify.sent
+            ? `[${endedAt}] [DeadHour] Consolidated shift report sent to Discord webhook.`
+            : `[${endedAt}] [DeadHour] Discord shift notification skipped: ${notify.reason ?? "unknown error"}`
+        );
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        appendLog(logFile, `[${endedAt}] [DeadHour] Discord shift notification failed: ${message}`);
+      }
+    }
   }
 
   if (stopRequested) {

@@ -10,6 +10,7 @@ import type {
   MemorySummarySnapshot,
 } from "../state/checkpoint.ts";
 import type { DeadHourMemoryStore } from "../state/memory.ts";
+import { sendRunReportToDiscord } from "../notifier.ts";
 import { getFlakyTestsFromCheckpoint } from "./scoutAgent.ts";
 
 export interface ReporterAgentOptions {
@@ -266,6 +267,35 @@ export async function runReporterAgent(
     bytes: Buffer.byteLength(markdown, "utf8"),
     flakyCount: getFlakyTestsFromCheckpoint(nextState).length,
   });
+
+  if (config.discordWebhookUrl) {
+    try {
+      const notify = await sendRunReportToDiscord({
+        webhookUrl: config.discordWebhookUrl,
+        state: nextState,
+        config,
+        reportPath,
+        markdown,
+      });
+      if (notify.sent) {
+        logger.info("reporter", "discord_notified", `Morning Report sent to Discord webhook`, {
+          reportPath,
+        });
+      } else {
+        logger.warn(
+          "reporter",
+          "discord_notify_failed",
+          `Discord notification skipped: ${notify.reason ?? "unknown error"}`,
+          { reason: notify.reason }
+        );
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      logger.warn("reporter", "discord_notify_failed", `Discord notification failed: ${message}`, {
+        error: message,
+      });
+    }
+  }
 
   return {
     state: nextState,
