@@ -2,8 +2,30 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
+const FIXED_GIT_PATHS: readonly string[] =
+  process.platform === "win32"
+    ? [
+        "C:\\Program Files\\Git\\cmd\\git.exe",
+        "C:\\Program Files\\Git\\bin\\git.exe",
+        "C:\\Program Files (x86)\\Git\\cmd\\git.exe",
+      ]
+    : ["/usr/bin/git", "/usr/local/bin/git", "/opt/homebrew/bin/git"];
+
+function resolveGitExecutable(): string {
+  for (const candidate of FIXED_GIT_PATHS) {
+    if (fs.existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  throw new Error(
+    `Unable to locate git executable in standard system paths: ${FIXED_GIT_PATHS.join(", ")}`
+  );
+}
+
+const GIT_EXECUTABLE = resolveGitExecutable();
+
 function runGit(args: string[], cwd: string): string {
-  return execFileSync("git", args, {
+  return execFileSync(GIT_EXECUTABLE, args, {
     cwd,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
